@@ -49,6 +49,7 @@ console_first:
     - Store that token securely; only one bootstrap succeeds across concurrent replicas
     - Sign in and configure additional administrators or SSO groups before retiring bootstrap configuration
 agent_identity:
+  agent_listener: Serves only /api/version, /api/enroll, /api/renew, /api/heartbeat and /api/ingest. Use the primary listener for browser access, administration and health probes.
   transport: Native mTLS on the separate agent listener; forwarded certificate headers are never trusted
   credentials: Ten-minute single-use enrollment, 90-day cluster-bound runtime token, 24-hour ECDSA P-256 client certificate
   renewal: Agent renews when fewer than eight hours remain, extends runtime expiry, and persists its renewed identity on the queue PVC

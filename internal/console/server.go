@@ -31,56 +31,60 @@ type Server struct {
 	AgentTrustPEM string
 }
 
+// AgentHandler serves the enrollment, compatibility and reporting endpoints on the agent TLS listener.
+func (s *Server) AgentHandler() http.Handler {
+	return s.withAgentRoutes(http.NotFound)
+}
+
+// Handler also serves the browser API and health probes on the primary listener.
 func (s *Server) Handler() http.Handler {
+	return s.withAgentRoutes(s.serveConsole)
+}
+
+func (s *Server) withAgentRoutes(fallback http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-		if r.URL.Path == "/api/version" {
+		switch r.URL.Path {
+		case "/api/version":
 			if validateMethod(w, r, http.MethodGet) {
 				writeJSON(w, map[string]any{"version": consoleversion.Version, "protocol": ProtocolVersion, "chartVersion": consoleversion.ChartVersion})
 			}
-			return
-		}
-		if r.URL.Path == "/api/renew" {
-			s.renewIdentity(w, r)
-			return
-		}
-		if r.URL.Path == "/healthz" {
-			w.WriteHeader(200)
-			return
-		}
-		if r.URL.Path == "/readyz" {
-			if err := s.Store.Pool.Ping(r.Context()); err != nil {
-				http.Error(w, "database unavailable", http.StatusServiceUnavailable)
-			}
-			return
-		}
-		// Agents use their scoped credentials over a private service address;
-		// browser routes are bound to the configured public origin.
-		if r.URL.Path == "/api/ingest" {
-			s.ingest(w, r)
-			return
-		}
-		if r.URL.Path == "/api/enroll" {
+		case "/api/enroll":
 			s.enroll(w, r)
-			return
-		}
-		if r.URL.Path == "/api/heartbeat" {
+		case "/api/renew":
+			s.renewIdentity(w, r)
+		case "/api/ingest":
+			s.ingest(w, r)
+		case "/api/heartbeat":
 			s.heartbeat(w, r)
-			return
+		default:
+			fallback(w, r)
 		}
-		u, _ := url.Parse(s.Config.PublicURL)
-		if r.Host != u.Host || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != strings.TrimSuffix(s.Config.PublicURL, "/")) {
-			http.Error(w, "origin not allowed", http.StatusForbidden)
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
-		r = r.WithContext(ctx)
-		s.route(w, r)
 	})
+}
+
+func (s *Server) serveConsole(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/healthz":
+		w.WriteHeader(http.StatusOK)
+		return
+	case "/readyz":
+		if err := s.Store.Pool.Ping(r.Context()); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+		}
+		return
+	}
+	u, _ := url.Parse(s.Config.PublicURL)
+	if r.Host != u.Host || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != strings.TrimSuffix(s.Config.PublicURL, "/")) {
+		http.Error(w, "origin not allowed", http.StatusForbidden)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	s.route(w, r.WithContext(ctx))
 }
 
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {

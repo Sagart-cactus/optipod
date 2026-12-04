@@ -3,6 +3,7 @@ package consolee2e
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -36,13 +37,18 @@ func TestMTLSEnrollmentRenewalAndRevocation(t *testing.T) {
 	endpoint := "https://" + server.Listener.Addr().String()
 	bootstrap, admin := uuid.NewString()+uuid.NewString(), uuid.NewString()+uuid.NewString()
 	tlsConfig := &console.AgentTLSConfig{Listen: server.Listener.Addr().String(), PublicURL: endpoint, ServerCertificateFile: filepath.Join(pki, "server.crt"), ServerKeyFile: filepath.Join(pki, "server.key"), ServerCAFile: filepath.Join(pki, "ca.crt"), ClientCAFile: filepath.Join(pki, "ca.crt"), ClientCAKeyFile: filepath.Join(pki, "ca.key")}
-	api := &console.Server{Store: store, Config: console.Config{PublicURL: endpoint, BootstrapTokenHash: console.TokenHash(bootstrap), AgentTLS: tlsConfig}}
+	browser := httptest.NewUnstartedServer(nil)
+	browserURL := "http://" + browser.Listener.Addr().String()
+	api := &console.Server{Store: store, Config: console.Config{PublicURL: browserURL, BootstrapTokenHash: console.TokenHash(bootstrap), AgentTLS: tlsConfig}}
 	var err error
 	server.TLS, err = api.InitAgentTLS()
 	if err != nil {
 		t.Fatal(err)
 	}
-	server.Config.Handler = api.Handler()
+	browser.Config.Handler = api.Handler()
+	browser.Start()
+	defer browser.Close()
+	server.Config.Handler = api.AgentHandler()
 	server.StartTLS()
 	defer server.Close()
 	trust, err := consoletls.Client([]byte(api.AgentTrustPEM), nil, nil)
@@ -52,9 +58,13 @@ func TestMTLSEnrollmentRenewalAndRevocation(t *testing.T) {
 	defer trust.CloseIdleConnections()
 	call := func(method, path, token string, body any, status int, result any) {
 		t.Helper()
-		onboardingCallClient(t, trust, endpoint, method, path, token, body, status, result)
+		onboardingCallClient(t, browser.Client(), browserURL, method, path, token, body, status, result)
 	}
 	call("POST", "/auth/bootstrap", bootstrap, map[string]string{"subject": "mtls-admin", "token": admin}, 204, nil)
+	for _, path := range []string{"/", "/auth/config", "/api/admin/clusters", "/readyz"} {
+		onboardingCallClient(t, trust, endpoint, http.MethodGet, path, "", nil, http.StatusNotFound, nil)
+	}
+	onboardingCallClient(t, trust, endpoint, http.MethodGet, "/api/version", "", nil, http.StatusOK, nil)
 	ns := "onboarding-mtls-" + uuid.NewString()[:8]
 	_, err = clusters[0].Kube.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}}, metav1.CreateOptions{})
 	if err != nil {
@@ -79,7 +89,7 @@ func TestMTLSEnrollmentRenewalAndRevocation(t *testing.T) {
 	if !enrollment.RequireMTLS || enrollment.ServerURL != endpoint || enrollment.CAPEM == "" {
 		t.Fatal("mTLS enrollment configuration missing")
 	}
-	call("POST", "/api/enroll", enrollment.Token, map[string]string{"clusterID": reg.ID, "kubeUID": reg.KubeUID}, 401, nil)
+	onboardingCallClient(t, trust, endpoint, "POST", "/api/enroll", enrollment.Token, map[string]string{"clusterID": reg.ID, "kubeUID": reg.KubeUID}, 401, nil)
 	file := privateValuesFile(t, consoleenroll.File{IssuedCredential: enrollment, ServerURL: endpoint, KubeUID: reg.KubeUID})
 	kube, err := clientcmd.LoadFromFile(paths[0])
 	if err != nil {
@@ -97,7 +107,7 @@ func TestMTLSEnrollmentRenewalAndRevocation(t *testing.T) {
 	if err = json.Unmarshal(data, &identity); err != nil {
 		t.Fatal(err)
 	}
-	call("POST", "/api/heartbeat", identity.Token, console.AgentHealth{}, 401, nil)
+	onboardingCallClient(t, trust, endpoint, "POST", "/api/heartbeat", identity.Token, console.AgentHealth{}, 401, nil)
 	identityClient, e := identity.Client()
 	if e != nil {
 		t.Fatal(e)
@@ -148,8 +158,23 @@ func rotateLiveIdentity(t *testing.T, ctx context.Context, options consoleagent.
 	running, cancelRunning := context.WithCancel(ctx)
 	defer cancelRunning()
 	options.Once = false
+	// Observe a collection with the revoked identity before replacing its projected files.
+	queue := consoleagent.Queue{Dir: options.QueueDir}
+	initial, err := queue.Pending()
+	if err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() { done <- consoleagent.Run(running, options) }()
+	wait(t, ctx, "agent collecting with revoked identity", func() bool {
+		select {
+		case err := <-done:
+			t.Fatalf("agent stopped before credential rotation: %v", err)
+		default:
+		}
+		batches, err := queue.Pending()
+		return err == nil && len(batches) > len(initial)
+	})
 	replacement := filepath.Join(t.TempDir(), "replacement")
 	if _, e := consoleenroll.Run(ctx, consoleenroll.Options{EnrollmentFile: fresh, Kubeconfig: options.Kubeconfig, Context: contextName, TokenOutput: replacement}); e != nil {
 		cancelRunning()
