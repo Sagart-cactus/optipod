@@ -118,7 +118,7 @@ func serve(ctx context.Context, args []string) error {
 	go func() { errors <- server.ListenAndServe() }()
 	if tlsConfig != nil {
 		agentServer := &http.Server{
-			Addr: cfg.AgentTLS.Listen, Handler: api.Handler(), TLSConfig: tlsConfig,
+			Addr: cfg.AgentTLS.Listen, Handler: api.AgentHandler(), TLSConfig: tlsConfig,
 			ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second,
 			WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
 		}
