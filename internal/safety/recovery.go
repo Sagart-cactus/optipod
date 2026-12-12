@@ -174,7 +174,7 @@ func (s *State) ApplyRecovery(recs []api.ContainerRecommendation, p *api.Optimiz
 			floor = current.Requests.Memory().DeepCopy()
 		}
 		if rec.Memory.Cmp(floor) < 0 {
-			rec.Memory = copyQ(&floor)
+			recordMemoryAdjustment(rec, &floor, "OOM recovery floor", &floor)
 		}
 		limitFloor := floor
 		if current.Limits.Memory().Cmp(limitFloor) > 0 {

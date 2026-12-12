@@ -144,7 +144,9 @@ func capPreservedRequest(rec *api.ContainerRecommendation, dimension string, req
 		return
 	}
 	before := (*request).DeepCopy()
-	*raw = &before
+	if *raw == nil {
+		*raw = &before
+	}
 	switch {
 	case limit.Sign() <= 0:
 		*request = nil

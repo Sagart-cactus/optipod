@@ -610,7 +610,7 @@ type ContainerRecommendation struct {
 	// +optional
 	RawCPU *resource.Quantity `json:"rawCPU,omitempty"`
 
-	// RawMemory is the memory request before checking the preserved limit.
+	// RawMemory is the computed request before a safety adjustment or preserved-limit cap.
 	// +optional
 	RawMemory *resource.Quantity `json:"rawMemory,omitempty"`
 

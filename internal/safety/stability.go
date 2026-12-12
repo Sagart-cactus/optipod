@@ -141,8 +141,9 @@ func (s *State) Guard(recs []api.ContainerRecommendation, p *api.OptimizationPol
 			r.CPU = threshold(r.CPU, current.Requests.Cpu(), p, true)
 		}
 		if r.Memory != nil {
-			r.Memory = threshold(r.Memory, current.Requests.Memory(), p, false)
-			r.Memory = memoryFloor(r.Memory, current.Requests.Memory(), &state.InitialMemory, p)
+			baseline := current.Requests.Memory()
+			recordMemoryAdjustment(r, threshold(r.Memory, baseline, p, false), "minimum change threshold", baseline)
+			recordMemoryAdjustment(r, memoryFloor(r.Memory, baseline, &state.InitialMemory, p), "memory decrease floor", baseline)
 			if p.LimitMode(false) == "Multiplier" {
 				zero := resource.MustParse("0")
 				r.MinimumMemoryLimit = memoryFloor(&zero, current.Limits.Memory(), &state.InitialLimit, p)
@@ -153,7 +154,7 @@ func (s *State) Guard(recs []api.ContainerRecommendation, p *api.OptimizationPol
 				r.CPU = copyQ(state.AcceptedCPU)
 			}
 			if r.Memory != nil && state.AcceptedMemory != nil {
-				r.Memory = copyQ(state.AcceptedMemory)
+				recordMemoryAdjustment(r, state.AcceptedMemory, "cooldown", state.AcceptedMemory)
 				r.MinimumMemoryLimit = copyQ(state.AcceptedLimit)
 			}
 			r.Explanation += "; cooldown holds last accepted resources"
@@ -165,6 +166,18 @@ func (s *State) Guard(recs []api.ContainerRecommendation, p *api.OptimizationPol
 			r.MinimumMemoryLimit = &limit
 		}
 	}
+}
+
+// Keep the original target when several safety rules adjust the same request.
+func recordMemoryAdjustment(r *api.ContainerRecommendation, effective *resource.Quantity, reason string, baseline *resource.Quantity) {
+	if r.Memory.Cmp(*effective) == 0 {
+		return
+	}
+	if r.RawMemory == nil {
+		r.RawMemory = copyQ(r.Memory)
+	}
+	r.Explanation += fmt.Sprintf("; %s adjusted memory from %s to %s (baseline %s)", reason, r.Memory.String(), effective.String(), baseline.String())
+	r.Memory = copyQ(effective)
 }
 
 // GuardMemoryRequest applies the existing decrease floor when a later
