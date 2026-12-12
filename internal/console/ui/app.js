@@ -109,7 +109,8 @@ function recommendationCell(recommended, field) {
     rawValue.textContent = 'Raw ' + memory(Number(raw));
     rawValue.title = raw + ' bytes';
   }
-  cell.append(rawValue, node('div', 'Effective ' + effective), node('small', 'Capped at preserved limit'));
+  cell.append(rawValue, node('div', 'Effective ' + effective));
+  if (recommended.explanation) cell.append(node('small', recommended.explanation));
   return cell;
 }
 function resourceTable(containers) {

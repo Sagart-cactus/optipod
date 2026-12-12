@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	api "github.com/optipod/optipod/api/v1alpha1"
+	"github.com/optipod/optipod/internal/report"
 	"github.com/optipod/optipod/internal/safety"
 	"github.com/optipod/optipod/internal/webhook"
 	"github.com/optipod/optipod/test/e2e/framework"
@@ -20,6 +21,44 @@ import (
 )
 
 var _ = Describe("Parity: persistent stability guards", Label("parity", "stability"), Serial, func() {
+	It("reports a memory floor and its raw target in Recommend mode", func(ctx context.Context) {
+		ns := specNamespace(ctx, "recommend-floor")
+		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
+		samples := smokeSamples()[:1]
+		dep := framework.NewDeploymentFixture(ns.Name, "floor", 1, smokeWebhookContainers(samples)...)
+		dep.Spec.Template.Spec.Containers[0].Resources.Requests[corev1.ResourceMemory] = resource.MustParse("512Mi")
+		Expect(env.Clients.Ctrl.Create(ctx, dep)).To(Succeed())
+		original := dep.Spec.Template.DeepCopy()
+		_, err := framework.WaitForPodCountReady(ctx, env.Clients, ns.Name, "app=floor", 1, framework.WaitOptions{Timeout: rolloutWaitTimeout})
+		Expect(err).NotTo(HaveOccurred())
+		registerContainerSeries(ctx, ns.Name, dep, samples)
+		p := framework.NewPolicyFixture(ns.Name, "floor", api.ModeRecommend, framework.WithReconciliationInterval(time.Second))
+		no := false
+		p.Spec.UpdateStrategy.AllowUnsafeMemoryDecrease = &no
+		Expect(env.Clients.Ctrl.Create(ctx, p)).To(Succeed())
+		got := waitForDeploymentAnnotation(ctx, ns.Name, dep.Name, map[string]string{
+			api.RecommendationAnnotationKey("app", "memory-request"):     "512Mi",
+			api.RecommendationAnnotationKey("app", "raw-memory-request"): "120Mi",
+		})
+		Expect(got.Spec.Template).To(Equal(*original))
+		Expect(got.Annotations[api.RecommendationAnnotationKey("app", "explanation")]).To(ContainSubstring("memory decrease floor adjusted memory from 120Mi to 512Mi (baseline 512Mi)"))
+		collector := &report.Collector{Client: env.Clients.Ctrl, Namespace: ns.Name}
+		Eventually(func() bool {
+			history, err := collector.History(ctx, ns.Name, string(dep.UID))
+			Expect(err).NotTo(HaveOccurred())
+			for _, record := range history.Records {
+				if record.Decision == nil {
+					continue
+				}
+				for _, rec := range record.Decision.Recommendations {
+					if rec.Container == "app" && rec.RawMemory != nil && rec.Memory != nil && rec.RawMemory.String() == "120Mi" && rec.Memory.String() == "512Mi" {
+						return true
+					}
+				}
+			}
+			return false
+		}, time.Minute, time.Second).Should(BeTrue())
+	})
 	DescribeTable("enforces memory safety and percentage thresholds", func(ctx context.Context, mode string) {
 		ns := specNamespace(ctx, "stability-"+mode)
 		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })

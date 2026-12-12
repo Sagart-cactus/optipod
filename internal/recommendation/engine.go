@@ -129,6 +129,9 @@ func (e *Engine) ComputeRecommendation(
 			memoryConfig.Percentile, memoryConfig.RollingWindow.Duration, *memoryConfig.SafetyFactor)
 	}
 
+	if policy.ControlsResource("memory") {
+		explanation += fmt.Sprintf("; observed memory %s %s", memoryConfig.Percentile, memoryPercentile.String())
+	}
 	if policy.Spec.MetricsConfig.JVM != nil {
 		explanation += "; JVM maximum heap, non-heap, native reserve and observed working set protected"
 	}
