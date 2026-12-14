@@ -43,3 +43,24 @@ func TestDistinctReplicaSamplingAndDuplicateTimestamps(t *testing.T) {
 		t.Fatal("replica samples mixed")
 	}
 }
+
+func TestFinishedCPUGridDoesNotMoveWithReconciliation(t *testing.T) {
+	server := newPromTestServer(t, func(string) (int, string) {
+		return http.StatusOK, `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{},"values":[[310,"0.4"]]}]}}`
+	})
+	p := newTestPrometheusProvider(t, server)
+	end := time.Unix(610, 900000000)
+	for _, start := range []time.Time{time.Unix(104, 0), time.Unix(128, 0)} {
+		step := p.SampleInterval(end.Sub(start))
+		points, err := p.FinishedCPUSamples(context.Background(), "ns", "pod", "app", start, end, step)
+		if err != nil || len(points) != 1 || points[0].Value != 400 {
+			t.Fatalf("finished samples: %+v %v", points, err)
+		}
+	}
+	queries := server.queries()
+	for _, q := range queries {
+		if q.End.Unix() != 610 || q.Step != 30*time.Second || q.Start.Unix() != 130 || q.Query != `rate(container_cpu_usage_seconds_total{namespace="ns",pod="pod",container="app"}[1m])` {
+			t.Fatalf("unstable replica grid: %+v", q)
+		}
+	}
+}

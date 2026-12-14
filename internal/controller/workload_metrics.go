@@ -33,6 +33,7 @@ type observedPod struct {
 	UID          types.UID            `json:"uid"`
 	Created      time.Time            `json:"created"`
 	Started      map[string]time.Time `json:"started,omitempty"`
+	Restarted    map[string]bool      `json:"restarted,omitempty"`
 	Ended        *time.Time           `json:"ended,omitempty"`
 	Active       bool                 `json:"-"`
 }
@@ -189,11 +190,18 @@ func observePod(pod *corev1.Pod, previous observedPod) observedPod {
 	}
 	if previous.UID != "" {
 		p.Started = previous.Started
+		p.Restarted = previous.Restarted
 		if p.Started == nil {
 			p.Started = map[string]time.Time{}
 		}
 	}
 	for _, s := range append(append([]corev1.ContainerStatus{}, pod.Status.ContainerStatuses...), pod.Status.InitContainerStatuses...) {
+		if s.RestartCount > 0 {
+			if p.Restarted == nil {
+				p.Restarted = map[string]bool{}
+			}
+			p.Restarted[s.Name] = true
+		}
 		if s.State.Running != nil {
 			p.Started[s.Name] = s.State.Running.StartedAt.Time
 		}
@@ -352,6 +360,14 @@ func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *disco
 	return points, false, err
 }
 
+// Pooled, predictive and HPA replay inputs require a common sampling
+// interval. Restarted containers use their separately verified history.
+func useFinishedCPU(w *discovery.Workload, p *api.OptimizationPolicy, pod observedPod, container string, settings api.ResourceMetricsConfig) bool {
+	return pod.Ended != nil && !pod.Restarted[container] && !discovery.IsBatch(w.Kind) &&
+		settings.ReplicaAggregation == api.ReplicaAggregationMeanPercentile && settings.Source == nil &&
+		p.PredictiveSettings() == nil && (w.Object == nil || w.Object.GetAnnotations()[hpaCalibrationAnnotation] == "")
+}
+
 func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, container string, p *api.OptimizationPolicy, pod observedPod, cpu bool, scope metricWindow) (*replicaObservations, error) {
 	result := &replicaObservations{}
 	if discovery.IsBatch(w.Kind) && pod.Ended != nil && time.Since(*pod.Ended) > scope.batchAge {
@@ -364,9 +380,19 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 	if !start.Before(end) {
 		return nil, nil
 	}
+	settings := p.Spec.MetricsConfig.ResourceSettings(cpu)
+	var observations []metrics.Point
+	var useRaw bool
+	var err error
+	if finished, ok := series.(metrics.FinishedCPUProvider); ok && cpu && useFinishedCPU(w, p, pod, container, settings) {
+		// One vote per replica. A short-lived replica can use the native
+		// resolution without giving it extra weight against long-lived Pods.
+		scope.step = series.SampleInterval(end.Sub(start))
+		observations, err = finished.FinishedCPUSamples(ctx, w.Namespace, pod.Name, container, start, end, scope.step)
+	} else {
+		observations, useRaw, err = replicaSamples(ctx, series, w, pod, container, cpu, settings.Percentile, start, end, scope)
+	}
 	result.expected += int(math.Ceil(end.Sub(start).Seconds() / scope.step.Seconds()))
-	observations, useRaw, err := replicaSamples(ctx, series, w, pod, container, cpu,
-		p.Spec.MetricsConfig.ResourceSettings(cpu).Percentile, start, end, scope)
 	if err != nil {
 		if errors.Is(err, metrics.ErrNoData) {
 			if pod.Active && pod.Ended == nil && scope.now.Sub(start) > scope.maxAge {
@@ -403,7 +429,49 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 		result.newestSource = podNewest
 	}
 	result.covered += len(buckets)
+	// A previous run must never establish freshness for a new container.
+	if cpu && pod.Restarted[container] && !discovery.IsBatch(w.Kind) && len(result.points) > 0 {
+		if err := result.includePriorCPU(ctx, series, w, pod, container, observations[0].Time, p.Spec.MetricsConfig.StartupIgnore.Duration, scope); err != nil {
+			return nil, err
+		}
+	}
 	return result, nil
+}
+
+// Keep the same evaluation grid and one percentile per Pod across restarts.
+// The current run has already passed its independent startup and clock checks.
+func (r *replicaObservations) includePriorCPU(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, pod observedPod, container string, first time.Time, ignore time.Duration, scope metricWindow) error {
+	provider, ok := series.(metrics.PriorCPUProvider)
+	restart := pod.Started[container]
+	if !ok || pod.Created.IsZero() || !first.Before(restart) || !restart.After(scope.cutoff) {
+		return nil
+	}
+	from := pod.Created.Add(ignore)
+	if from.Before(scope.cutoff) {
+		from = scope.cutoff
+	}
+	if !from.Before(restart) {
+		return nil
+	}
+	earlier, err := provider.PriorCPUSamples(ctx, w.Namespace, pod.Name, container, pod.Created, restart, first, scope.step, ignore)
+	if errors.Is(err, metrics.ErrNoData) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("prior CPU samples for %s: %w", pod.Name, err)
+	}
+	var verified []metrics.Point
+	for _, point := range earlier {
+		if !point.Time.Before(from) && point.Time.Before(restart) {
+			verified = append(verified, point)
+		}
+	}
+	if len(verified) > 0 {
+		r.points = append(verified, r.points...)
+		r.expected += int(math.Ceil(float64(restart.Sub(from)) / float64(scope.step)))
+		r.covered += len(verified)
+	}
+	return nil
 }
 
 func checkObservationClock(ctx context.Context, series metrics.SeriesProvider, result *replicaObservations, w *discovery.Workload, pod observedPod, container string, start, end time.Time, cpu bool, scope metricWindow) error {

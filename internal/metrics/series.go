@@ -49,6 +49,30 @@ func (p *PrometheusProvider) GetResourceSamples(ctx context.Context, ns, pod, co
 	return matrixPoints(result, warnings, err, cpu)
 }
 
+// FinishedCPUProvider samples a completed replica on a grid fixed to its
+// recorded end. The same lifetime must not drift with each reconciliation.
+type FinishedCPUProvider interface {
+	FinishedCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error)
+}
+
+func (s *configuredSeries) FinishedCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
+	if s.source(true) != nil {
+		return nil, ErrNoData
+	}
+	return s.base.FinishedCPUSamples(ctx, ns, pod, container, start, end, step)
+}
+
+func (p *PrometheusProvider) FinishedCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
+	last := end.Truncate(time.Second)
+	if last.Before(start) || step <= 0 {
+		return nil, ErrNoData
+	}
+	first := last.Add(-last.Sub(start).Truncate(step))
+	query := fmt.Sprintf(`rate(container_cpu_usage_seconds_total{namespace=%q,pod=%q,container=%q}[1m])`, ns, pod, container)
+	result, warnings, err := p.queryRange(ctx, query, v1.Range{Start: first, End: last, Step: step})
+	return matrixPoints(result, warnings, err, true)
+}
+
 // GetExecutionSamples reads actual scrapes for a short, finished container.
 // A range query's evaluation grid can miss the entire execution.
 func (p *PrometheusProvider) GetExecutionSamples(ctx context.Context, ns, pod, container string, start, end time.Time, cpu bool, target string) ([]Point, error) {
