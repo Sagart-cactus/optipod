@@ -145,6 +145,9 @@ func (e *Engine) ComputeRecommendation(
 		original := replay.evaluate(baseCPU)
 		final := replay.evaluate(cpuRecommendation.MilliValue())
 		explanation += fmt.Sprintf("; HPA CPU calibration: %dm base, %dm before headroom, %d/%d aligned intervals; CPU-work delay budget %s, modeled max delay %.2fs at base / %.2fs at final request, mean fleet CPU reserved %.1fm / %.1fm", baseCPU, cpuPercentile.MilliValue(), len(replay.intervals), replay.eligible, replay.budget, original.maxDelay, final.maxDelay, original.averageReserved, final.averageReserved)
+		if replay.extrapolated > 0 {
+			explanation += fmt.Sprintf("; extrapolated CPU from partial replica samples in %d/%d intervals", replay.extrapolated, len(replay.intervals))
+		}
 		if replay.scaleOutTarget > 0 {
 			explanation += fmt.Sprintf("; sole CPU scale-out target %dm", replay.scaleOutTarget)
 		}

@@ -52,7 +52,7 @@ func TestFinishedCPUGridDoesNotMoveWithReconciliation(t *testing.T) {
 	end := time.Unix(610, 900000000)
 	for _, start := range []time.Time{time.Unix(104, 0), time.Unix(128, 0)} {
 		step := p.SampleInterval(end.Sub(start))
-		points, err := p.FinishedCPUSamples(context.Background(), "ns", "pod", "app", start, end, step)
+		points, err := p.ReplicaCPUSamples(context.Background(), "ns", "pod", "app", start, end, step)
 		if err != nil || len(points) != 1 || points[0].Value != 400 {
 			t.Fatalf("finished samples: %+v %v", points, err)
 		}
@@ -61,6 +61,45 @@ func TestFinishedCPUGridDoesNotMoveWithReconciliation(t *testing.T) {
 	for _, q := range queries {
 		if q.End.Unix() != 610 || q.Step != 30*time.Second || q.Start.Unix() != 130 || q.Query != `rate(container_cpu_usage_seconds_total{namespace="ns",pod="pod",container="app"}[1m])` {
 			t.Fatalf("unstable replica grid: %+v", q)
+		}
+	}
+}
+
+func TestReplayQueriesHaveContiguousPages(t *testing.T) {
+	for _, warn := range []bool{false, true} {
+		count := 0
+		server := newPromTestServer(t, func(string) (int, string) {
+			count++
+			if warn && count == 2 {
+				return 200, `{"status":"success","warnings":["missing shard"],"data":{"resultType":"matrix","result":[]}}`
+			}
+			return 200, `{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"__name__":"kube_horizontalpodautoscaler_status_current_replicas"},"values":[[600,"2"]]},{"metric":{"__name__":"kube_horizontalpodautoscaler_status_desired_replicas"},"values":[[600,"1"]]}]}}`
+		})
+		p := newTestPrometheusProvider(t, server)
+		start := time.Unix(600, 0)
+		end := start.Add(7 * 24 * time.Hour)
+		step := 30 * time.Second
+		h, err := p.HPAHistory(context.Background(), "ns", "scaler", 1, 4, start, end, step)
+		if warn {
+			if err == nil || h != nil {
+				t.Fatalf("partial history: %v %v", h, err)
+			}
+			continue
+		}
+		if err != nil || h.Counts[600].Serving != 1 || h.Step != step {
+			t.Fatalf("unexpected HPA history %v %v", h, err)
+		}
+		if _, err = p.ReplicaCPUSamples(context.Background(), "ns", "pod", "app", start, end, step); err != nil {
+			t.Fatal(err)
+		}
+		queries := server.queries()
+		if len(queries) != 6 {
+			t.Fatalf("expected three queries per history, got %d", len(queries))
+		}
+		for i, q := range queries {
+			if q.Step != step || q.End.Sub(q.Start) > 10000*step || (i%3 == 0 && !q.Start.Equal(start)) || (i%3 == 2 && !q.End.Equal(end)) || (i%3 != 0 && !q.Start.Equal(queries[i-1].End.Add(step))) {
+				t.Fatalf("page %d: %+v", i, q)
+			}
 		}
 	}
 }

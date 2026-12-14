@@ -49,20 +49,19 @@ func (p *PrometheusProvider) GetResourceSamples(ctx context.Context, ns, pod, co
 	return matrixPoints(result, warnings, err, cpu)
 }
 
-// FinishedCPUProvider samples a completed replica on a grid fixed to its
-// recorded end. The same lifetime must not drift with each reconciliation.
-type FinishedCPUProvider interface {
-	FinishedCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error)
+// ReplicaCPUProvider samples a native CPU rate on a grid anchored at end.
+type ReplicaCPUProvider interface {
+	ReplicaCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error)
 }
 
-func (s *configuredSeries) FinishedCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
+func (s *configuredSeries) ReplicaCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
 	if s.source(true) != nil {
 		return nil, ErrNoData
 	}
-	return s.base.FinishedCPUSamples(ctx, ns, pod, container, start, end, step)
+	return s.base.ReplicaCPUSamples(ctx, ns, pod, container, start, end, step)
 }
 
-func (p *PrometheusProvider) FinishedCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
+func (p *PrometheusProvider) ReplicaCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
 	last := end.Truncate(time.Second)
 	if last.Before(start) || step <= 0 {
 		return nil, ErrNoData

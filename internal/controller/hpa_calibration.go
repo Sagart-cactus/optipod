@@ -18,18 +18,30 @@ import (
 
 const hpaCalibrationAnnotation = "optipod.io/hpa-cpu-calibration"
 
-func (wp *WorkloadProcessor) addHPAHistory(ctx context.Context, w *discovery.Workload, container string, p *api.OptimizationPolicy, r *coexist.Restrictions, m *metrics.ContainerMetrics) error {
-	if !p.ControlsResource("cpu") || r == nil || w.Object == nil {
-		return nil
+func calibratesCPU(w *discovery.Workload, container string) bool {
+	if w.Object == nil || container == "" {
+		return false
 	}
-	enabled := false
 	for _, name := range strings.Split(w.Object.GetAnnotations()[hpaCalibrationAnnotation], ",") {
 		if strings.TrimSpace(name) == container {
-			enabled = true
-			break
+			return true
 		}
 	}
-	if !enabled {
+	return false
+}
+
+// Budget up to three bounded queries per series for native CPU replay.
+// Custom gauges keep their provider's resolution.
+func calibrationStep(series metrics.SeriesProvider, settings api.ResourceMetricsConfig) time.Duration {
+	window := settings.RollingWindow.Duration
+	if settings.Source == nil {
+		window = window / 3
+	}
+	return series.SampleInterval(window)
+}
+
+func (wp *WorkloadProcessor) addHPAHistory(ctx context.Context, w *discovery.Workload, container string, p *api.OptimizationPolicy, r *coexist.Restrictions, m *metrics.ContainerMetrics) error {
+	if !p.ControlsResource("cpu") || r == nil || !calibratesCPU(w, container) {
 		return nil
 	}
 	if len(r.HPAs) != 1 {
@@ -63,8 +75,8 @@ func (wp *WorkloadProcessor) addHPAHistory(ctx context.Context, w *discovery.Wor
 	if start.Before(hpa.CreationTimestamp.Time) {
 		start = hpa.CreationTimestamp.Time
 	}
-	window := p.Spec.MetricsConfig.ResourceSettings(true).RollingWindow.Duration
-	h, err := provider.HPAHistory(ctx, w.Namespace, hpa.Name, low, hpa.Spec.MaxReplicas, start, m.CPU.LastSample, window)
+	step := calibrationStep(provider, p.Spec.MetricsConfig.ResourceSettings(true))
+	h, err := provider.HPAHistory(ctx, w.Namespace, hpa.Name, low, hpa.Spec.MaxReplicas, start, m.CPU.LastSample, step)
 	if err != nil {
 		return fmt.Errorf("HPA CPU calibration for %s: %w", hpa.Name, err)
 	}

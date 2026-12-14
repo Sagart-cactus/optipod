@@ -62,6 +62,25 @@ var _ = Describe("Parity: replica metrics and confidence", Label("parity", "metr
 		waitForBatchDecision(ctx, p, dep, "automatic pod metrics require a top-level workload")
 
 	})
+	It("keeps a custom CPU gauge for a young replica under a week-long mean policy", Label("cpu-gauge"), func(ctx context.Context) {
+		ns := specNamespace(ctx, "cpu-gauge")
+		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
+		dep := framework.NewDeploymentFixture(ns.Name, "worker", 1, smokeContainers(smokeSamples()[:1])...)
+		Expect(env.Clients.Ctrl.Create(ctx, dep)).To(Succeed())
+		pods, err := framework.WaitForPodCountReady(ctx, env.Clients, ns.Name, "app="+dep.Name, 1, framework.WaitOptions{Timeout: rolloutWaitTimeout})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Fixture.SetSeries(ctx, []framework.FixtureSeries{{Namespace: ns.Name, Pod: pods[0].Name, Container: "app", CPUCores: []float64{.125, .125, .125}, MemoryBytes: []float64{64 << 20, 64 << 20, 64 << 20}}})).To(Succeed())
+		p := framework.NewPolicyFixture(ns.Name, "gauge", api.ModeRecommend, framework.WithReconciliationInterval(time.Second))
+		factor, scale := 1.0, 2.0
+		p.Spec.MetricsConfig.CPU = &api.ResourceMetricsConfig{
+			ReplicaAggregation: api.ReplicaAggregationMeanPercentile,
+			RollingWindow:      metav1.Duration{Duration: 7 * 24 * time.Hour}, SafetyFactor: &factor,
+			Source: &api.MetricSource{Name: "app_cpu_demand_cores", Multiplier: &scale},
+		}
+		Expect(env.Clients.Ctrl.Create(ctx, p)).To(Succeed())
+		got := waitForDeploymentAnnotation(ctx, ns.Name, dep.Name, map[string]string{api.RecommendationAnnotationKey("app", "cpu-request"): "250m"})
+		Expect(got.Spec.Template).To(Equal(dep.Spec.Template))
+	})
 	It("retains verified CPU history across a real container restart", Label("cpu-restart"), func(ctx context.Context) {
 		ns := specNamespace(ctx, "cpu-restart")
 		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })

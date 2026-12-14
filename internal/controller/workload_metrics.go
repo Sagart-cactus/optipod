@@ -344,7 +344,15 @@ func (pod observedPod) observationBounds(container string, startupIgnore time.Du
 
 // Short batch executions use raw scrapes to retain their source clock. Continuous
 // P100 memory uses bucket maxima and the provider's normal freshness checks.
-func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, pod observedPod, container string, cpu bool, percentile string, start, end time.Time, scope metricWindow) ([]metrics.Point, bool, error) {
+func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, pod observedPod, container string, cpu bool, p *api.OptimizationPolicy, start, end time.Time, scope *metricWindow) ([]metrics.Point, bool, error) {
+	if provider, ok := series.(metrics.ReplicaCPUProvider); ok && cpu {
+		if first, last, step, aligned := replicaCPUGrid(w, p, pod, container, series, start, end, *scope); aligned {
+			scope.step = step
+			samples, err := provider.ReplicaCPUSamples(ctx, w.Namespace, pod.Name, container, first, last, step)
+			return samples, false, err
+		}
+	}
+	percentile := p.Spec.MetricsConfig.ResourceSettings(cpu).Percentile
 	raw, supportsRaw := series.(interface {
 		GetExecutionSamples(context.Context, string, string, string, time.Time, time.Time, bool, string) ([]metrics.Point, error)
 	})
@@ -360,12 +368,31 @@ func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *disco
 	return points, false, err
 }
 
-// Pooled, predictive and HPA replay inputs require a common sampling
-// interval. Restarted containers use their separately verified history.
-func useFinishedCPU(w *discovery.Workload, p *api.OptimizationPolicy, pod observedPod, container string, settings api.ResourceMetricsConfig) bool {
-	return pod.Ended != nil && !pod.Restarted[container] && !discovery.IsBatch(w.Kind) &&
-		settings.ReplicaAggregation == api.ReplicaAggregationMeanPercentile && settings.Source == nil &&
-		p.PredictiveSettings() == nil && (w.Object == nil || w.Object.GetAnnotations()[hpaCalibrationAnnotation] == "")
+// Native HPA replay needs a common clock across the fleet. Independent
+// mean percentiles can instead use a finer step for short replica lifetimes
+// without giving those replicas extra votes.
+func replicaCPUGrid(w *discovery.Workload, p *api.OptimizationPolicy, pod observedPod, container string, series metrics.SeriesProvider, start, end time.Time, scope metricWindow) (time.Time, time.Time, time.Duration, bool) {
+	settings := p.Spec.MetricsConfig.ResourceSettings(true)
+	if settings.Source != nil || discovery.IsBatch(w.Kind) {
+		return start, end, scope.step, false
+	}
+	if calibratesCPU(w, container) {
+		step := calibrationStep(series, settings)
+		if pod.Restarted[container] {
+			start = scope.cutoff
+		}
+		return start, end.Truncate(step), step, true
+	}
+	if !pod.Restarted[container] && settings.ReplicaAggregation == api.ReplicaAggregationMeanPercentile && p.PredictiveSettings() == nil {
+		step := series.SampleInterval(end.Sub(start))
+		if pod.Ended != nil {
+			return start, end, step, true
+		}
+		if scope.step > 30*time.Second {
+			return start, end.Truncate(step), step, true
+		}
+	}
+	return start, end, scope.step, false
 }
 
 func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, container string, p *api.OptimizationPolicy, pod observedPod, cpu bool, scope metricWindow) (*replicaObservations, error) {
@@ -380,18 +407,7 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 	if !start.Before(end) {
 		return nil, nil
 	}
-	settings := p.Spec.MetricsConfig.ResourceSettings(cpu)
-	var observations []metrics.Point
-	var useRaw bool
-	var err error
-	if finished, ok := series.(metrics.FinishedCPUProvider); ok && cpu && useFinishedCPU(w, p, pod, container, settings) {
-		// One vote per replica. A short-lived replica can use the native
-		// resolution without giving it extra weight against long-lived Pods.
-		scope.step = series.SampleInterval(end.Sub(start))
-		observations, err = finished.FinishedCPUSamples(ctx, w.Namespace, pod.Name, container, start, end, scope.step)
-	} else {
-		observations, useRaw, err = replicaSamples(ctx, series, w, pod, container, cpu, settings.Percentile, start, end, scope)
-	}
+	observations, useRaw, err := replicaSamples(ctx, series, w, pod, container, cpu, p, start, end, &scope)
 	result.expected += int(math.Ceil(end.Sub(start).Seconds() / scope.step.Seconds()))
 	if err != nil {
 		if errors.Is(err, metrics.ErrNoData) {
@@ -402,23 +418,12 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 		}
 		return nil, err
 	}
-	buckets := map[int64]bool{}
 	if !useRaw {
 		if err := checkObservationClock(ctx, series, result, w, pod, container, start, end, cpu, scope); err != nil {
 			return nil, err
 		}
 	}
-	var podNewest time.Time
-	for _, point := range observations {
-		if point.Time.Before(start) || (pod.Ended != nil && point.Time.After(end)) || point.Time.After(time.Now()) {
-			continue
-		}
-		result.points = append(result.points, point)
-		if point.Time.After(podNewest) {
-			podNewest = point.Time
-		}
-		buckets[int64(point.Time.Sub(start)/scope.step)] = true
-	}
+	podNewest := result.recordSamples(observations, start, end, scope.step, pod.Ended != nil)
 	if _, ok := series.(metrics.ObservationClock); !ok && pod.Active && pod.Ended == nil {
 		if podNewest.IsZero() || scope.now.Sub(podNewest) > scope.maxAge {
 			return nil, fmt.Errorf("stale metrics for replica %s", pod.Name)
@@ -428,7 +433,6 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 	if useRaw {
 		result.newestSource = podNewest
 	}
-	result.covered += len(buckets)
 	// A previous run must never establish freshness for a new container.
 	if cpu && pod.Restarted[container] && !discovery.IsBatch(w.Kind) && len(result.points) > 0 {
 		if err := result.includePriorCPU(ctx, series, w, pod, container, observations[0].Time, p.Spec.MetricsConfig.StartupIgnore.Duration, scope); err != nil {
@@ -436,6 +440,24 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 		}
 	}
 	return result, nil
+}
+
+// Count coverage once per interval even when several observations fall in it.
+func (r *replicaObservations) recordSamples(observations []metrics.Point, start, end time.Time, step time.Duration, ended bool) time.Time {
+	buckets := map[int64]bool{}
+	var podNewest time.Time
+	for _, point := range observations {
+		if point.Time.Before(start) || (ended && point.Time.After(end)) || point.Time.After(time.Now()) {
+			continue
+		}
+		r.points = append(r.points, point)
+		if point.Time.After(podNewest) {
+			podNewest = point.Time
+		}
+		buckets[int64(point.Time.Sub(start)/step)] = true
+	}
+	r.covered += len(buckets)
+	return podNewest
 }
 
 // Keep the same evaluation grid and one percentile per Pod across restarts.

@@ -20,6 +20,7 @@ type cpuReplay struct {
 	step           time.Duration
 	budget         time.Duration
 	eligible       int
+	extrapolated   int
 	scaleOutTarget int64
 }
 
@@ -87,6 +88,9 @@ func replayCPU(cpu []metrics.Point, history *metrics.HPAHistory) (cpuReplay, int
 		c, ok := history.Counts[t]
 		if !ok {
 			continue
+		}
+		if b.count < int(c.Current) {
+			r.extrapolated++
 		}
 		rate := b.sum / float64(b.count) * float64(c.Current)
 		r.intervals = append(r.intervals, cpuInterval{at: t, workRate: rate, replicas: c})

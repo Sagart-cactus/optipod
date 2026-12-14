@@ -73,12 +73,16 @@ func TestFinishedCPUOnlyForIndependentReplicaPercentiles(t *testing.T) {
 	policy := &api.OptimizationPolicy{}
 	settings := api.ResourceMetricsConfig{ReplicaAggregation: api.ReplicaAggregationMeanPercentile}
 	workload := &discovery.Workload{Kind: "Deployment"}
-	eligible := func() bool { return useFinishedCPU(workload, policy, pod, "app", settings) }
+	eligible := func() bool {
+		policy.Spec.MetricsConfig.CPU = &settings
+		_, _, _, ok := replicaCPUGrid(workload, policy, pod, "app", restartSeries{}, end.Add(-time.Minute), end, metricWindow{step: 30 * time.Second})
+		return ok
+	}
 	if !eligible() {
 		t.Fatal("completed Deployment replica must use its own grid")
 	}
 	workload.Object = &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{hpaCalibrationAnnotation: "app"}}}
-	if eligible() {
+	if !eligible() {
 		t.Fatal("HPA replay requires a common interval")
 	}
 	workload.Object = nil
@@ -100,5 +104,34 @@ func TestFinishedCPUOnlyForIndependentReplicaPercentiles(t *testing.T) {
 	pod.Ended = nil
 	if eligible() {
 		t.Fatal("running Pods must retain live sampling")
+	}
+}
+
+func TestCPUGridIsStableAndContainerScoped(t *testing.T) {
+	workload := &discovery.Workload{Kind: "Deployment", Object: &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Annotations: map[string]string{hpaCalibrationAnnotation: "api, worker "}}}}
+	policy := &api.OptimizationPolicy{}
+	policy.Spec.MetricsConfig.CPU = &api.ResourceMetricsConfig{RollingWindow: metav1.Duration{Duration: 168 * time.Hour}, ReplicaAggregation: api.ReplicaAggregationMeanPercentile}
+	series := &metrics.PrometheusProvider{}
+	now := time.Unix(1800000010, 0)
+	scope := metricWindow{now: now, cutoff: now.Add(-168 * time.Hour), step: 90 * time.Second}
+	for _, offset := range []time.Duration{0, 14 * time.Second} {
+		end := now.Add(offset)
+		for _, c := range []string{"worker", "sidecar"} {
+			start := scope.cutoff
+			if c == "sidecar" {
+				start = now.Add(-time.Hour)
+			}
+			_, last, step, ok := replicaCPUGrid(workload, policy, observedPod{}, c, series, start, end, scope)
+			if !ok || step != 30*time.Second || last.Unix() != 1800000000 {
+				t.Fatalf("%s grid %v %v %v", c, last, step, ok)
+			}
+		}
+	}
+	finished := now.Add(-time.Hour)
+	for _, c := range []string{"worker", "sidecar"} {
+		_, last, step, ok := replicaCPUGrid(workload, policy, observedPod{Ended: &finished}, c, series, scope.cutoff, finished, scope)
+		if !ok || (c == "worker" && (step != 30*time.Second || !last.Equal(finished.Truncate(step)))) || (c == "sidecar" && (step != 90*time.Second || !last.Equal(finished))) {
+			t.Fatalf("%s grid %v %v %v", c, last, step, ok)
+		}
 	}
 }

@@ -26,11 +26,14 @@ type HPAHistory struct {
 }
 
 type HPAHistoryProvider interface {
-	HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, window time.Duration) (*HPAHistory, error)
+	SeriesProvider
+	HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, step time.Duration) (*HPAHistory, error)
 }
 
-func (p *PrometheusProvider) HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, window time.Duration) (*HPAHistory, error) {
-	step := p.SampleInterval(window)
+func (p *PrometheusProvider) HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, step time.Duration) (*HPAHistory, error) {
+	if step <= 0 {
+		return nil, fmt.Errorf("invalid HPA step %s", step)
+	}
 	// Never include a measurement from a previous HPA with the same name.
 	first := start.Truncate(step)
 	if first.Before(start) {
@@ -43,7 +46,7 @@ func (p *PrometheusProvider) HPAHistory(ctx context.Context, namespace, name str
 	query := fmt.Sprintf(`max by (__name__) ({__name__=~"kube_horizontalpodautoscaler_status_(current|desired)_replicas",namespace=%q,horizontalpodautoscaler=%q})`, namespace, name)
 	grid := v1.Range{Start: first, End: last, Step: step}
 	replicas, err := readReplicas(ctx, p.clients, func(ctx context.Context, client v1.API) (map[int64]ReplicaCounts, error) {
-		value, warnings, _, err := client.QueryRange(ctx, query, grid)
+		value, warnings, err := queryGrid(ctx, client, query, grid)
 		if err != nil {
 			return nil, err
 		}
