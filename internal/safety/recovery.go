@@ -3,6 +3,7 @@ package safety
 import (
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	api "github.com/optipod/optipod/api/v1alpha1"
@@ -12,6 +13,8 @@ import (
 )
 
 type RecoveryState struct {
+	// One entry per recovery observation, regardless of how many replicas failed.
+	Actions     []time.Time          `json:"actions,omitempty"`
 	Seen        map[string]time.Time `json:"seen,omitempty"`
 	Count       int32                `json:"count"`
 	WindowStart time.Time            `json:"windowStart"`
@@ -20,6 +23,60 @@ type RecoveryState struct {
 	CircuitOpen bool                 `json:"circuitOpen,omitempty"`
 	Reason      string               `json:"reason,omitempty"`
 	ResetToken  string               `json:"resetToken,omitempty"`
+}
+
+func (r *RecoveryState) advance(now time.Time, cfg api.OOMRecoveryConfig) {
+	if r.Seen == nil {
+		r.Seen = map[string]time.Time{}
+	}
+	if r.ResetToken != cfg.ResetToken {
+		// Acknowledging a breaker never makes an old termination new.
+		r.CircuitOpen, r.Reason, r.ResetToken = false, "", cfg.ResetToken
+		r.Actions = nil
+	} else if len(r.Actions) == 0 && r.Count > 0 {
+		// Old annotations only stored a count. Conservatively date those actions
+		// to the latest known observation, with a bounded migration cost.
+		latest := r.WindowStart
+		for _, t := range r.Seen {
+			if t.After(latest) && !t.After(now) {
+				latest = t
+			}
+		}
+		for range min(r.Count, int32(20)) {
+			r.Actions = append(r.Actions, latest)
+		}
+	}
+	r.Actions = slices.DeleteFunc(r.Actions, func(t time.Time) bool { return now.Sub(t) > cfg.Window.Duration })
+	r.Count = int32(len(r.Actions)) // bounded by MaxRecoveries (at most 20)
+	if r.Count > 0 {
+		r.WindowStart = r.Actions[0]
+	} else {
+		r.WindowStart = time.Time{}
+	}
+	for id, t := range r.Seen {
+		if now.Sub(t) > cfg.Window.Duration || t.After(now) {
+			delete(r.Seen, id)
+		}
+	}
+	if !now.Before(r.FreezeUntil) {
+		r.Floor = resource.Quantity{}
+	}
+}
+
+func (r *RecoveryState) observe(status corev1.ContainerStatus, pod *corev1.Pod, now time.Time, window time.Duration) bool {
+	found := false
+	for _, term := range []*corev1.ContainerStateTerminated{status.LastTerminationState.Terminated, status.State.Terminated} {
+		if term == nil || term.Reason != "OOMKilled" || term.FinishedAt.IsZero() || term.FinishedAt.After(now) || now.Sub(term.FinishedAt.Time) > window {
+			continue
+		}
+		id := fmt.Sprintf("%s/%s/%d", pod.UID, term.ContainerID, term.FinishedAt.UnixNano())
+		if _, ok := r.Seen[id]; ok {
+			continue
+		}
+		r.Seen[id] = term.FinishedAt.Time
+		found = true
+	}
+	return found
 }
 
 // ObserveOOM persists evidence before any application, so retries and operator
@@ -37,62 +94,30 @@ func (s *State) ObserveOOM(p *api.OptimizationPolicy, now time.Time) {
 			state.Recovery = &RecoveryState{Seen: map[string]time.Time{}}
 		}
 		r := state.Recovery
-		if r.Seen == nil {
-			r.Seen = map[string]time.Time{}
-		}
-		if r.ResetToken != cfg.ResetToken {
-			if r.CircuitOpen {
-				r.Seen = map[string]time.Time{}
-			}
-			r.CircuitOpen = false
-			r.Reason = ""
-			r.Count = 0
-			r.WindowStart = now
-			r.ResetToken = cfg.ResetToken
-		}
-		if now.Sub(r.WindowStart) > cfg.Window.Duration {
-			r.Count = 0
-			r.WindowStart = now
-		}
-		for id, t := range r.Seen {
-			if now.Sub(t) > cfg.Window.Duration {
-				delete(r.Seen, id)
-			}
-		}
+		r.advance(now, cfg)
 		newIncident := false
-		for _, pod := range s.Pods {
-			for _, status := range append(append([]corev1.ContainerStatus{}, pod.Status.ContainerStatuses...), pod.Status.InitContainerStatuses...) {
-				if status.Name != name {
-					continue
+		for i := range s.Pods {
+			pod := &s.Pods[i]
+			for _, statuses := range [][]corev1.ContainerStatus{pod.Status.ContainerStatuses, pod.Status.InitContainerStatuses} {
+				for _, status := range statuses {
+					if status.Name == name && r.observe(status, pod, now, cfg.Window.Duration) {
+						newIncident = true
+					}
 				}
-				term := status.LastTerminationState.Terminated
-				if status.State.Terminated != nil {
-					term = status.State.Terminated
-				}
-				if term == nil || term.Reason != "OOMKilled" || term.FinishedAt.IsZero() || now.Sub(term.FinishedAt.Time) > cfg.Window.Duration {
-					continue
-				}
-				id := fmt.Sprintf("%s/%s/%d", pod.UID, term.ContainerID, term.FinishedAt.UnixNano())
-				if _, ok := r.Seen[id]; ok {
-					continue
-				}
-				r.Seen[id] = term.FinishedAt.Time
-				newIncident = true
 			}
 		}
-		if !newIncident {
+		if !newIncident || r.CircuitOpen {
 			continue
 		}
-		r.Count++
 		r.FreezeUntil = now.Add(cfg.FreezeDuration.Duration)
-		if r.Count > *cfg.MaxRecoveries {
+		if r.Count >= *cfg.MaxRecoveries {
 			r.CircuitOpen = true
 			r.Reason = "repeated OOM incidents exceeded maxRecoveries"
 			continue
 		}
-		if r.CircuitOpen {
-			continue
-		}
+		r.Actions = append(r.Actions, now)
+		r.WindowStart = r.Actions[0]
+		r.Count++
 		current := s.Current[name]
 		base := current.Requests.Memory().Value()
 		if current.Limits.Memory().Value() > base {

@@ -17,10 +17,15 @@ type ReplicaCounts struct {
 
 // HPAHistory contains the observed fleet and conservative serving capacity.
 type HPAHistory struct {
-	First       time.Time
-	Step        time.Duration
-	Counts      map[int64]ReplicaCounts
-	DelayBudget time.Duration
+	// Ready is nil for providers without workload readiness support. Missing
+	// timestamps are unknown. Zero is an explicit absence of serving capacity.
+	Ready               map[int64]int32
+	CurrentRequestMilli int64
+	Isolated            bool
+	First               time.Time
+	Step                time.Duration
+	Counts              map[int64]ReplicaCounts
+	DelayBudget         time.Duration
 	// Positive when the selected container alone determines the absolute CPU scaling signal.
 	ScaleOutTargetMilli int64
 }

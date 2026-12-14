@@ -13,6 +13,23 @@ import (
 )
 
 var _ = Describe("Parity: independent resource recommendations", Label("parity", "resources"), func() {
+	It("protects raw CPU and memory bursts before applying exact decimal headroom", func(ctx context.Context) {
+		ns := specNamespace(ctx, "raw-bursts")
+		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
+		dep := framework.NewDeploymentFixture(ns.Name, "bursts", 1, smokeContainers(smokeSamples()[:1])...)
+		dep.Annotations = map[string]string{"optipod.io/cpu-burst-window": "5m", "optipod.io/memory-burst-window": "5m"}
+		Expect(env.Clients.Ctrl.Create(ctx, dep)).To(Succeed())
+		pods, err := framework.WaitForPodCountReady(ctx, env.Clients, ns.Name, "app="+dep.Name, 1, framework.WaitOptions{Timeout: rolloutWaitTimeout})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Fixture.SetSeries(ctx, []framework.FixtureSeries{{Namespace: ns.Name, Pod: pods[0].Name, Container: "app", SpacingSeconds: 0.125,
+			CPUCores: []float64{0, 0.1, 0, 0, 0}, MemoryBytes: []float64{64 << 20, 100 << 20, 64 << 20, 64 << 20, 64 << 20}}})).To(Succeed())
+		p := framework.NewPolicyFixture(ns.Name, "bursts", api.ModeRecommend, framework.WithReconciliationInterval(time.Second))
+		factor := 1.15
+		p.Spec.MetricsConfig.Percentile = "P50"
+		p.Spec.MetricsConfig.SafetyFactor = &factor
+		Expect(env.Clients.Ctrl.Create(ctx, p)).To(Succeed())
+		waitForDeploymentAnnotation(ctx, ns.Name, dep.Name, map[string]string{api.RecommendationAnnotationKey("app", "cpu-request"): "115m", api.RecommendationAnnotationKey("app", "memory-request"): "115Mi"})
+	})
 	DescribeTable("applies the configured CPU percentile and memory maximum", func(ctx context.Context, percentile string, expectedMilli int64) {
 		ns := specNamespace(ctx, "parity-resources")
 		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })

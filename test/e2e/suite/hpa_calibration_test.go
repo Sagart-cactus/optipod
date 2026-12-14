@@ -21,6 +21,9 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 		ns := specNamespace(ctx, "hpa-cpu")
 		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
 		dep := framework.NewDeploymentFixture(ns.Name, "scaled", 1, smokeContainers(smokeSamples()[:2])...)
+		if metric == "partial" {
+			dep.Spec.Template.Spec.Containers[0].Resources.Requests["cpu"] = resource.MustParse("500m")
+		}
 		dep.Annotations = map[string]string{"optipod.io/hpa-cpu-calibration": "app"}
 		if metric == "container" {
 			dep.Annotations["optipod.io/hpa-cpu-delay-budget"] = "0s"
@@ -64,6 +67,9 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 			series[len(series)-1].HPADesired = []float64{1, 1, 1, 3}
 			wantCPU, diagnostic = "181m", "sole CPU scale-out target 150m"
 		}
+		if metric == "partial" {
+			wantCPU, diagnostic = "500m", "CPU decrease held at current request"
+		}
 		Expect(env.Fixture.SetSeries(ctx, series)).To(Succeed())
 		Eventually(func() []string {
 			Expect(env.Clients.Ctrl.Get(ctx, client.ObjectKeyFromObject(dep), dep)).To(Succeed())
@@ -104,5 +110,5 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 		Expect(dep.Spec.Template).To(Equal(*before))
 		Expect(env.Clients.Ctrl.Get(ctx, client.ObjectKeyFromObject(h), h)).To(Succeed())
 		Expect(h.Spec).To(Equal(*hpaSpec))
-	}, Entry("external queue target", "external"), Entry("absolute pod CPU target", "pod"), Entry("sole absolute container CPU target", "container"))
+	}, Entry("partial fleet holds the current allocation", "partial"), Entry("external queue target", "external"), Entry("absolute pod CPU target", "pod"), Entry("sole absolute container CPU target", "container"))
 })

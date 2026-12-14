@@ -18,6 +18,9 @@ package recommendation
 
 import (
 	"fmt"
+	"math"
+	"math/big"
+	"strconv"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -67,6 +70,7 @@ func (e *Engine) ComputeRecommendation(
 	memoryConfig := policy.Spec.MetricsConfig.ResourceSettings(false)
 	cpuPercentile := selectPercentile(containerMetrics.CPU, cpuConfig.Percentile)
 	memoryPercentile := selectPercentile(containerMetrics.Memory, memoryConfig.Percentile)
+	observedMemory := memoryPercentile.DeepCopy()
 
 	var replay cpuReplay
 	var cpuFloor, memoryFloor *resource.Quantity
@@ -82,6 +86,10 @@ func (e *Engine) ComputeRecommendation(
 		cpuPercentile = *cpuFloor
 	}
 
+	// A burst floor applies before headroom, without rewriting the evidence
+	// used for ordinary percentiles or HPA replay.
+	cpuFloor = protectPeak(&cpuPercentile, cpuFloor, containerMetrics.CPU.BurstPeak)
+	memoryFloor = protectPeak(&memoryPercentile, memoryFloor, containerMetrics.Memory.BurstPeak)
 	// Apply safety factor
 	safetyFactor := 1.2 // default
 	if policy.Spec.MetricsConfig.SafetyFactor != nil {
@@ -93,6 +101,9 @@ func (e *Engine) ComputeRecommendation(
 
 	if policy.Spec.MetricsConfig.JVM != nil && policy.ControlsResource("memory") {
 		floor := containerMetrics.Memory.P100.DeepCopy()
+		if memoryFloor != nil && floor.Cmp(*memoryFloor) < 0 {
+			floor = memoryFloor.DeepCopy()
+		}
 		memoryFloor = &floor
 		if policy.Spec.ResourceBounds.Memory.ExceedsMaximum(floor) {
 			return nil, fmt.Errorf("JVM memory floor exceeds policy maximum; raise the bound or review JVM heap/native configuration")
@@ -107,6 +118,10 @@ func (e *Engine) ComputeRecommendation(
 
 	cpuRecommendation, forecastExplanation := predictiveCPU(containerMetrics.CPU.Points, cpuRecommendation, policy)
 
+	cpuFloor, held, err := replay.guardReduction(containerMetrics.HPAHistory, policy, &cpuRecommendation, cpuFloor)
+	if err != nil {
+		return nil, err
+	}
 	// Generate explanation
 	percentileStr := policy.Spec.MetricsConfig.Percentile
 	if percentileStr == "" {
@@ -130,7 +145,7 @@ func (e *Engine) ComputeRecommendation(
 	}
 
 	if policy.ControlsResource("memory") {
-		explanation += fmt.Sprintf("; observed memory %s %s", memoryConfig.Percentile, memoryPercentile.String())
+		explanation += fmt.Sprintf("; observed memory %s %s", memoryConfig.Percentile, observedMemory.String())
 	}
 	if policy.Spec.MetricsConfig.JVM != nil {
 		explanation += "; JVM maximum heap, non-heap, native reserve and observed working set protected"
@@ -152,6 +167,7 @@ func (e *Engine) ComputeRecommendation(
 			explanation += fmt.Sprintf("; sole CPU scale-out target %dm", replay.scaleOutTarget)
 		}
 	}
+	explanation += replay.describeEvidence(containerMetrics, policy, held)
 	if forecastExplanation != "" {
 		explanation += "; " + forecastExplanation
 	}
@@ -187,21 +203,26 @@ func selectPercentile(resourceMetrics metrics.ResourceMetrics, percentile string
 
 // multiplyQuantity multiplies a resource quantity by a factor
 func multiplyQuantity(q resource.Quantity, factor float64) resource.Quantity {
-	// For CPU quantities (DecimalSI format), work with millivalue to preserve millicores
-	// For Memory quantities (BinarySI format), work with value (bytes)
+	// Recover the configured decimal before truncating fractional units.
+	// Multiplying as float64 first can turn exactly 115m into 114m.
+	n := q.Value()
 	if q.Format == resource.DecimalSI {
-		// CPU quantity - use millivalue to preserve millicores
-		milliValue := q.MilliValue()
-		result := int64(float64(milliValue) * factor)
-		newQuantity := resource.NewMilliQuantity(result, q.Format)
-		return *newQuantity
-	} else {
-		// Memory quantity - use value (bytes)
-		value := q.Value()
-		result := int64(float64(value) * factor)
-		newQuantity := resource.NewQuantity(result, q.Format)
-		return *newQuantity
+		n = q.MilliValue()
 	}
+	ratio, ok := new(big.Rat).SetString(strconv.FormatFloat(factor, 'g', -1, 64))
+	if !ok {
+		return q.DeepCopy()
+	}
+	product := new(big.Int).Mul(big.NewInt(n), ratio.Num())
+	product.Quo(product, ratio.Denom())
+	result := product.Int64()
+	if !product.IsInt64() {
+		result = math.MaxInt64
+	}
+	if q.Format == resource.DecimalSI {
+		return *resource.NewMilliQuantity(result, q.Format)
+	}
+	return *resource.NewQuantity(result, q.Format)
 }
 
 // clampToBounds ensures a value is within the specified min/max bounds
@@ -216,4 +237,88 @@ func clampToBounds(value resource.Quantity, bounds optipodv1alpha1.ResourceBound
 	}
 	// Otherwise return value
 	return value.DeepCopy()
+}
+
+func (replay cpuReplay) guardReduction(h *metrics.HPAHistory, policy *optipodv1alpha1.OptimizationPolicy, cpuRecommendation, cpuFloor *resource.Quantity) (*resource.Quantity, bool, error) {
+	held := false
+	if h != nil && replay.lowConfidence(policy.Spec.MetricsConfig.MinCoveragePercent) {
+		if h.CurrentRequestMilli <= 0 {
+			return nil, false, fmt.Errorf("limited HPA coverage (%d/%d replica samples) without a current CPU baseline: %w", replay.observed, replay.expected, metrics.ErrNoData)
+		}
+		current := resource.NewMilliQuantity(h.CurrentRequestMilli, resource.DecimalSI)
+		if policy.Spec.ResourceBounds.CPU.ExceedsMaximum(*current) {
+			return nil, false, fmt.Errorf("limited HPA coverage cannot safely reduce CPU to policy maximum: %w", metrics.ErrNoData)
+		}
+		if cpuRecommendation.Cmp(*current) < 0 {
+			*cpuRecommendation = current.DeepCopy()
+			held = true
+		}
+		if cpuFloor.Cmp(*current) < 0 {
+			cpuFloor = current
+		}
+	}
+
+	return cpuFloor, held, nil
+}
+
+func (replay cpuReplay) describeEvidence(containerMetrics *metrics.ContainerMetrics, policy *optipodv1alpha1.OptimizationPolicy, held bool) string {
+	explanation := ""
+	limited := containerMetrics.HPAHistory != nil && replay.lowConfidence(policy.Spec.MetricsConfig.MinCoveragePercent)
+	if containerMetrics.CPU.BurstPeak != nil {
+		explanation += "; raw CPU burst peak " + containerMetrics.CPU.BurstPeak.String()
+	}
+	if containerMetrics.Memory.BurstPeak != nil {
+		explanation += "; raw memory burst peak " + containerMetrics.Memory.BurstPeak.String()
+	}
+	if b := containerMetrics.Batch; b != nil {
+		explanation += fmt.Sprintf("; measured executions %d/%d", b.Measured, b.Completed)
+		if b.FailedPods > 0 {
+			explanation += fmt.Sprintf("; excluded %d unsuccessful pods (observed peaks %dm CPU, %s memory)", b.FailedPods, b.FailedCPU, resource.NewQuantity(b.FailedMemory, resource.BinarySI))
+		}
+	}
+	if containerMetrics.HPAHistory != nil {
+		explanation += fmt.Sprintf("; replica coverage %d/%d, readiness caps %d, unknown readiness %d", replay.observed, replay.expected, replay.readinessCaps, replay.readinessGaps)
+		if held {
+			explanation += "; CPU decrease held at current request"
+		}
+		if containerMetrics.HPAHistory.Isolated {
+			explanation += "; isolated work protected at busiest replica peak"
+		}
+	}
+	for _, v := range []struct {
+		name string
+		data *metrics.ResourceMetrics
+	}{{"cpu", &containerMetrics.CPU}, {"memory", &containerMetrics.Memory}} {
+		if !policy.ControlsResource(v.name) {
+			continue
+		}
+		if v.data.CoveragePercent > 0 {
+			explanation += fmt.Sprintf("; %s coverage %.1f%% (%d samples)", v.name, v.data.CoveragePercent, v.data.Samples)
+			if v.data.CoveragePercent < 90 {
+				limited = true
+			}
+		} else {
+			explanation += "; " + v.name + " coverage unknown"
+			limited = true
+		}
+	}
+	if b := containerMetrics.Batch; b != nil && (b.Measured < b.Completed || b.FailedPods > 0) {
+		limited = true
+	}
+	if limited {
+		return explanation + "; coverage confidence limited"
+	}
+	return explanation + "; coverage confidence normal"
+
+}
+
+func protectPeak(baseline, floor, peak *resource.Quantity) *resource.Quantity {
+	if peak == nil || (floor != nil && floor.Cmp(*peak) >= 0) {
+		return floor
+	}
+	q := peak.DeepCopy()
+	if baseline.Cmp(q) < 0 {
+		*baseline = q.DeepCopy()
+	}
+	return &q
 }

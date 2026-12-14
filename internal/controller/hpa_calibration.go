@@ -81,6 +81,19 @@ func (wp *WorkloadProcessor) addHPAHistory(ctx context.Context, w *discovery.Wor
 		return fmt.Errorf("HPA CPU calibration for %s: %w", hpa.Name, err)
 	}
 	h.DelayBudget = budget
+	switch w.Object.GetAnnotations()["optipod.io/hpa-cpu-work-sharing"] {
+	case "", "shared":
+	case "isolated":
+		h.Isolated = true
+	default:
+		return fmt.Errorf("invalid hpa-cpu-work-sharing: expected shared or isolated")
+	}
+	if readiness, ok := provider.(metrics.ReadinessProvider); ok {
+		h.Ready, err = readiness.ReadyHistory(ctx, w.Namespace, w.Kind, w.Name, h.First, m.CPU.LastSample.Truncate(step), step)
+		if err != nil {
+			return fmt.Errorf("HPA readiness for %s: %w", w.Name, err)
+		}
+	}
 	template, err := discovery.Template(w.Object)
 	if err != nil {
 		return err

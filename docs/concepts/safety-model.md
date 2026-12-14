@@ -199,10 +199,21 @@ spec:
 
 Observed `OOMKilled` terminations trigger bounded recovery even if metrics are
 missing. The default is a 20% increase, at least 64Mi, with a 24-hour reduction
-freeze and at most three recoveries per hour. Policy bounds, preserved limits,
+freeze and at most three recoveries in any rolling hour. Policy bounds, preserved limits,
 resource constraints, and explicit resize/recreate permissions still apply.
 Repeated incidents or a required allocation above the maximum open a circuit
-breaker; investigate and change `oomRecovery.resetToken` to acknowledge it.
+breaker. Investigate and change `oomRecovery.resetToken` to acknowledge it.
+Acknowledgement clears the recovery count and keeps
+the active floor. A new termination is required for another increase. Current and
+previous container terminations are checked together, with one action per
+container per observation even if multiple replicas fail.
+
+For Jobs and CronJobs, `batch.minCompletedExecutions` counts distinct owning
+Jobs with a successful Pod that has usable data for every controlled resource
+within its respective lookback. Parallel Pods count once. A CPU-only policy
+does not require memory observations. Failed attempts contribute diagnostic
+peaks separately and remain subject to OOM recovery. Running attempts do not
+contribute to completed-run percentiles.
 
 Node-aware DaemonSet sizing uses destination-node capacity on new Pod admission.
 It honors an active OOM floor and never restarts existing Pods. Existing Pod

@@ -16,12 +16,16 @@ type cpuInterval struct {
 }
 
 type cpuReplay struct {
-	intervals      []cpuInterval
-	step           time.Duration
-	budget         time.Duration
-	eligible       int
-	extrapolated   int
-	scaleOutTarget int64
+	intervals                    []cpuInterval
+	step                         time.Duration
+	budget                       time.Duration
+	eligible                     int
+	extrapolated                 int
+	observed, expected           int64
+	latestPartial                bool
+	readinessGaps, readinessCaps int
+	busiest                      int64
+	scaleOutTarget               int64
 }
 
 // Model work arriving uniformly within each observed interval. A change in
@@ -68,6 +72,7 @@ func replayCPU(cpu []metrics.Point, history *metrics.HPAHistory) (cpuReplay, int
 	type interval struct {
 		sum   float64
 		count int
+		peak  int64
 	}
 	buckets := map[int64]interval{}
 	var latest int64
@@ -79,6 +84,7 @@ func replayCPU(cpu []metrics.Point, history *metrics.HPAHistory) (cpuReplay, int
 		b := buckets[t]
 		b.sum += float64(point.Value)
 		b.count++
+		b.peak = max(b.peak, point.Value)
 		buckets[t] = b
 		latest = max(latest, t)
 	}
@@ -86,8 +92,29 @@ func replayCPU(cpu []metrics.Point, history *metrics.HPAHistory) (cpuReplay, int
 	var peak float64
 	for t, b := range buckets {
 		c, ok := history.Counts[t]
-		if !ok {
+		if !ok || c.Current < 1 || c.Serving < 1 {
 			continue
+		}
+		if history.Ready != nil {
+			ready, known := history.Ready[t]
+			switch {
+			case !known:
+				r.readinessGaps++
+			case ready <= 0:
+				if t == latest {
+					return r, 0, fmt.Errorf("no ready replicas in latest interval: %w", metrics.ErrNoData)
+				}
+				continue
+			case ready < c.Serving:
+				c.Serving = ready
+				r.readinessCaps++
+			}
+		}
+		r.expected += int64(c.Current)
+		r.observed += min(int64(b.count), int64(c.Current))
+		r.busiest = max(r.busiest, b.peak)
+		if t == latest {
+			r.latestPartial = b.count < int(c.Current)
 		}
 		if b.count < int(c.Current) {
 			r.extrapolated++
@@ -117,5 +144,15 @@ func replayCPU(cpu []metrics.Point, history *metrics.HPAHistory) (cpuReplay, int
 			low = mid + 1
 		}
 	}
+	if history.Isolated {
+		low = max(low, r.busiest)
+	}
 	return r, low, nil
+}
+
+// The configured minimum may tighten the conservative default. A missing
+// recent replica is never masked by a long healthy history.
+func (r cpuReplay) lowConfidence(minPercent int32) bool {
+	return r.latestPartial || r.observed*100 < r.expected*int64(max(minPercent, 90)) ||
+		r.readinessGaps > 0 || len(r.intervals)*100 < r.eligible*90
 }

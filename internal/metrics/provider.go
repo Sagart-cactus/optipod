@@ -42,14 +42,23 @@ type SamplingTargetRegistrar interface {
 
 // ContainerMetrics contains resource usage statistics for a single container.
 type ContainerMetrics struct {
+	Batch      *BatchEvidence
 	HPAHistory *HPAHistory
 	ValidUntil time.Time
 	CPU        ResourceMetrics
 	Memory     ResourceMetrics
 }
 
+// BatchEvidence keeps failed attempts visible without mixing their pressure
+// into percentiles from successful runs. Peak units are mCPU and bytes.
+type BatchEvidence struct {
+	Measured, Completed, FailedPods int
+	FailedCPU, FailedMemory         int64
+}
+
 // ResourceMetrics contains percentile-based statistics for a resource type.
 type ResourceMetrics struct {
+	BurstPeak       *resource.Quantity
 	FirstSample     time.Time
 	LastSample      time.Time
 	CoveragePercent float64

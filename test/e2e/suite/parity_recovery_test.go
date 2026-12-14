@@ -106,6 +106,12 @@ var _ = Describe("Parity: actual OOM recovery", Label("parity", "oom"), Serial, 
 		updatePolicy(ctx, ns.Name, p.Name, func(p *api.OptimizationPolicy) {
 			p.Spec.UpdateStrategy.OOMRecovery.ResetToken = "reviewed-second-incident"
 		})
+		By("acknowledging without counting the same termination again")
+		Eventually(func() string { return readState().ResetToken }, time.Minute, time.Second).Should(Equal("reviewed-second-incident"))
+		waitMemory("128Mi")
+		Expect(readState().Count).To(BeZero())
+		By("recovering only when another actual OOM is observed")
+		triggerOOM()
 		waitMemory("192Mi")
 		Expect(readState().CircuitOpen).To(BeFalse())
 		Expect(readState().Count).To(Equal(int32(1)))

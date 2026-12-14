@@ -103,6 +103,8 @@ var _ = Describe("Parity: completed execution history", Label("parity", "batch")
 		second := cronExecution(cron, "second")
 		Expect(env.Clients.Ctrl.Create(ctx, second)).To(Succeed())
 		secondPod := waitCompletedJob(ctx, second)
+		By("requiring usable samples from both completed executions")
+		waitForBatchDecision(ctx, p, cron, "insufficient measured executions")
 		series = append(series, completedSeries(secondPod, 0.1))
 		Expect(env.Fixture.SetSeries(ctx, series)).To(Succeed())
 		Eventually(func() string {
