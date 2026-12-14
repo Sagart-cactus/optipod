@@ -17,20 +17,28 @@ type ReplicaCounts struct {
 
 // HPAHistory contains the observed fleet and conservative serving capacity.
 type HPAHistory struct {
-	First       time.Time
-	Step        time.Duration
-	Counts      map[int64]ReplicaCounts
-	DelayBudget time.Duration
+	// Ready is nil for providers without workload readiness support. Missing
+	// timestamps are unknown. Zero is an explicit absence of serving capacity.
+	Ready               map[int64]int32
+	CurrentRequestMilli int64
+	Isolated            bool
+	First               time.Time
+	Step                time.Duration
+	Counts              map[int64]ReplicaCounts
+	DelayBudget         time.Duration
 	// Positive when the selected container alone determines the absolute CPU scaling signal.
 	ScaleOutTargetMilli int64
 }
 
 type HPAHistoryProvider interface {
-	HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, window time.Duration) (*HPAHistory, error)
+	SeriesProvider
+	HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, step time.Duration) (*HPAHistory, error)
 }
 
-func (p *PrometheusProvider) HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, window time.Duration) (*HPAHistory, error) {
-	step := p.SampleInterval(window)
+func (p *PrometheusProvider) HPAHistory(ctx context.Context, namespace, name string, minReplicas, maxReplicas int32, start, end time.Time, step time.Duration) (*HPAHistory, error) {
+	if step <= 0 {
+		return nil, fmt.Errorf("invalid HPA step %s", step)
+	}
 	// Never include a measurement from a previous HPA with the same name.
 	first := start.Truncate(step)
 	if first.Before(start) {
@@ -43,7 +51,7 @@ func (p *PrometheusProvider) HPAHistory(ctx context.Context, namespace, name str
 	query := fmt.Sprintf(`max by (__name__) ({__name__=~"kube_horizontalpodautoscaler_status_(current|desired)_replicas",namespace=%q,horizontalpodautoscaler=%q})`, namespace, name)
 	grid := v1.Range{Start: first, End: last, Step: step}
 	replicas, err := readReplicas(ctx, p.clients, func(ctx context.Context, client v1.API) (map[int64]ReplicaCounts, error) {
-		value, warnings, _, err := client.QueryRange(ctx, query, grid)
+		value, warnings, err := queryGrid(ctx, client, query, grid)
 		if err != nil {
 			return nil, err
 		}

@@ -20,6 +20,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
+const (
+	cpuResourceName    = string(corev1.ResourceCPU)
+	memoryResourceName = string(corev1.ResourceMemory)
+)
 const metricsPodsAnnotation = "optipod.io/metrics-pods"
 
 // Stored on the owning workload, so rolling revisions and operator restarts
@@ -33,6 +37,7 @@ type observedPod struct {
 	UID          types.UID            `json:"uid"`
 	Created      time.Time            `json:"created"`
 	Started      map[string]time.Time `json:"started,omitempty"`
+	Restarted    map[string]bool      `json:"restarted,omitempty"`
 	Ended        *time.Time           `json:"ended,omitempty"`
 	Active       bool                 `json:"-"`
 }
@@ -119,11 +124,6 @@ func (wp *WorkloadProcessor) observeMetricPods(ctx context.Context, w *discovery
 func (wp *WorkloadProcessor) collectWorkloadMetrics(ctx context.Context, w *discovery.Workload, container string, p *api.OptimizationPolicy) (*metrics.ContainerMetrics, error) {
 	series, rich := wp.metricsProvider.(metrics.SeriesProvider)
 	if !rich || wp.client == nil {
-		for _, cpu := range []bool{true, false} {
-			if p.Spec.MetricsConfig.ResourceSettings(cpu).ReplicaAggregation == api.ReplicaAggregationMeanPercentile {
-				return nil, fmt.Errorf("mean replica percentiles require per-pod metric series")
-			}
-		}
 		return wp.collectLegacyMetrics(ctx, w, container, p)
 	}
 	series, err := metrics.ConfigureSeries(series, p.Spec.MetricsConfig)
@@ -134,18 +134,6 @@ func (wp *WorkloadProcessor) collectWorkloadMetrics(ctx context.Context, w *disc
 	if err != nil {
 		return nil, err
 	}
-	batchAge, minExecutions := p.BatchSettings()
-	if discovery.IsBatch(w.Kind) {
-		executions := map[types.UID]bool{}
-		for _, pod := range pods {
-			if pod.Succeeded && pod.Ended != nil && time.Since(*pod.Ended) <= batchAge {
-				executions[pod.ExecutionUID] = true
-			}
-		}
-		if len(executions) < minExecutions {
-			return nil, fmt.Errorf("insufficient completed executions: have %d need %d", len(executions), minExecutions)
-		}
-	}
 	if registrar, ok := wp.metricsProvider.(metrics.SamplingTargetRegistrar); ok {
 		for _, pod := range pods {
 			if pod.Active && pod.Ended == nil {
@@ -153,12 +141,37 @@ func (wp *WorkloadProcessor) collectWorkloadMetrics(ctx context.Context, w *disc
 			}
 		}
 	}
+	batchAge, minExecutions := p.BatchSettings()
+	if discovery.IsBatch(w.Kind) {
+		executions := map[types.UID]bool{}
+		for _, pod := range pods {
+			if pod.Succeeded && pod.ExecutionUID != "" && pod.Ended != nil && time.Since(*pod.Ended) <= batchAge {
+				executions[pod.ExecutionUID] = true
+			}
+		}
+		if len(executions) < minExecutions {
+			return nil, fmt.Errorf("insufficient completed executions: have %d need %d", len(executions), minExecutions)
+		}
+	}
 	result := &metrics.ContainerMetrics{}
+	var batch *batchObservations
+	if discovery.IsBatch(w.Kind) {
+		batch, err = measureExecutions(ctx, series, w, container, p, pods)
+		if err != nil {
+			return nil, err
+		}
+		result.Batch = &batch.summary
+		capMetricsValidity(result, batch.validUntil)
+	}
 	for _, cpu := range []bool{true, false} {
 		if (cpu && !p.ControlsResource("cpu")) || (!cpu && !p.ControlsResource("memory")) {
 			continue
 		}
-		stats, validUntil, err := collectResourceMetrics(ctx, series, w, container, p, pods, cpu, batchAge)
+		stats, validUntil, err := collectResourceMetrics(ctx, series, w, container, p, pods, cpu, batchAge, batch)
+		if err != nil {
+			return nil, err
+		}
+		stats.BurstPeak, err = wp.burstPeak(ctx, w, container, p, pods, batch, cpu)
 		if err != nil {
 			return nil, err
 		}
@@ -189,11 +202,18 @@ func observePod(pod *corev1.Pod, previous observedPod) observedPod {
 	}
 	if previous.UID != "" {
 		p.Started = previous.Started
+		p.Restarted = previous.Restarted
 		if p.Started == nil {
 			p.Started = map[string]time.Time{}
 		}
 	}
 	for _, s := range append(append([]corev1.ContainerStatus{}, pod.Status.ContainerStatuses...), pod.Status.InitContainerStatuses...) {
+		if s.RestartCount > 0 {
+			if p.Restarted == nil {
+				p.Restarted = map[string]bool{}
+			}
+			p.Restarted[s.Name] = true
+		}
 		if s.State.Running != nil {
 			p.Started[s.Name] = s.State.Running.StartedAt.Time
 		}
@@ -213,6 +233,18 @@ func observePod(pod *corev1.Pod, previous observedPod) observedPod {
 }
 
 func (wp *WorkloadProcessor) collectLegacyMetrics(ctx context.Context, w *discovery.Workload, container string, p *api.OptimizationPolicy) (*metrics.ContainerMetrics, error) {
+	if w.Object != nil {
+		for _, name := range []string{cpuResourceName, memoryResourceName} {
+			if _, ok := w.Object.GetAnnotations()["optipod.io/"+name+"-burst-window"]; ok && p.ControlsResource(name) {
+				return nil, fmt.Errorf("burst windows require native Prometheus pod series")
+			}
+		}
+	}
+	for _, cpu := range []bool{true, false} {
+		if p.Spec.MetricsConfig.ResourceSettings(cpu).ReplicaAggregation == api.ReplicaAggregationMeanPercentile {
+			return nil, fmt.Errorf("mean replica percentiles require per-pod metric series")
+		}
+	}
 	pod, err := wp.getFirstPodName(w)
 	if err != nil {
 		return nil, err
@@ -230,19 +262,22 @@ func (wp *WorkloadProcessor) collectLegacyMetrics(ctx context.Context, w *discov
 	return result, err
 }
 
-func collectResourceMetrics(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, container string, p *api.OptimizationPolicy, pods []observedPod, cpu bool, batchAge time.Duration) (metrics.ResourceMetrics, time.Time, error) {
-	validity := &metrics.ContainerMetrics{}
-	settings := p.Spec.MetricsConfig.ResourceSettings(cpu)
-	window := settings.RollingWindow.Duration
-	step := series.SampleInterval(window)
-	now := time.Now()
-	cutoff := now.Add(-window)
+func observationWindow(series metrics.SeriesProvider, p *api.OptimizationPolicy, cpu bool, now time.Time) metricWindow {
+	window := p.Spec.MetricsConfig.ResourceSettings(cpu).RollingWindow.Duration
 	maxAge := p.Spec.MetricsConfig.MaxSampleAge.Duration
 	if maxAge == 0 {
 		maxAge = 5 * time.Minute
 	}
-	historyMaxAge := maxAge
-	if discovery.IsBatch(w.Kind) {
+	batchAge, _ := p.BatchSettings()
+	return metricWindow{window: window, step: series.SampleInterval(window), now: now, cutoff: now.Add(-window), maxAge: maxAge, batchAge: batchAge}
+}
+
+func collectResourceMetrics(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, container string, p *api.OptimizationPolicy, pods []observedPod, cpu bool, batchAge time.Duration, batch *batchObservations) (metrics.ResourceMetrics, time.Time, error) {
+	validity := &metrics.ContainerMetrics{}
+	settings := p.Spec.MetricsConfig.ResourceSettings(cpu)
+	scope := observationWindow(series, p, cpu, time.Now())
+	historyMaxAge := scope.maxAge
+	if batch != nil {
 		historyMaxAge = batchAge
 	}
 	points := []metrics.Point{}
@@ -250,10 +285,15 @@ func collectResourceMetrics(ctx context.Context, series metrics.SeriesProvider, 
 	var newestSource time.Time
 	expected, covered := 0, 0
 	for _, pod := range pods {
-		observation, err := collectReplicaMetrics(ctx, series, w, container, p, pod, cpu,
-			metricWindow{window: window, step: step, now: now, cutoff: cutoff, maxAge: maxAge, batchAge: batchAge})
-		if err != nil {
-			return metrics.ResourceMetrics{}, time.Time{}, err
+		var observation *replicaObservations
+		if batch != nil {
+			observation = batch.samples[pod.UID][cpu]
+		} else {
+			var err error
+			observation, err = collectReplicaMetrics(ctx, series, w, container, p, pod, cpu, scope)
+			if err != nil {
+				return metrics.ResourceMetrics{}, time.Time{}, err
+			}
 		}
 		if observation == nil {
 			continue
@@ -336,10 +376,16 @@ func (pod observedPod) observationBounds(container string, startupIgnore time.Du
 
 // Short batch executions use raw scrapes to retain their source clock. Continuous
 // P100 memory uses bucket maxima and the provider's normal freshness checks.
-func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, pod observedPod, container string, cpu bool, percentile string, start, end time.Time, scope metricWindow) ([]metrics.Point, bool, error) {
-	raw, supportsRaw := series.(interface {
-		GetExecutionSamples(context.Context, string, string, string, time.Time, time.Time, bool, string) ([]metrics.Point, error)
-	})
+func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, pod observedPod, container string, cpu bool, p *api.OptimizationPolicy, start, end time.Time, scope *metricWindow) ([]metrics.Point, bool, error) {
+	if provider, ok := series.(metrics.ReplicaCPUProvider); ok && cpu {
+		if first, last, step, aligned := replicaCPUGrid(w, p, pod, container, series, start, end, *scope); aligned {
+			scope.step = step
+			samples, err := provider.ReplicaCPUSamples(ctx, w.Namespace, pod.Name, container, first, last, step)
+			return samples, false, err
+		}
+	}
+	percentile := p.Spec.MetricsConfig.ResourceSettings(cpu).Percentile
+	raw, supportsRaw := series.(rawScrapeProvider)
 	if supportsRaw && discovery.IsBatch(w.Kind) && pod.Ended != nil && end.Sub(start) <= 2*scope.step {
 		points, err := raw.GetExecutionSamples(ctx, w.Namespace, pod.Name, container, start, end, cpu, percentile)
 		return points, true, err
@@ -350,6 +396,33 @@ func replicaSamples(ctx context.Context, series metrics.SeriesProvider, w *disco
 	}
 	points, err := series.GetResourceSamples(ctx, w.Namespace, pod.Name, container, scope.window, cpu)
 	return points, false, err
+}
+
+// Native HPA replay needs a common clock across the fleet. Independent
+// mean percentiles can instead use a finer step for short replica lifetimes
+// without giving those replicas extra votes.
+func replicaCPUGrid(w *discovery.Workload, p *api.OptimizationPolicy, pod observedPod, container string, series metrics.SeriesProvider, start, end time.Time, scope metricWindow) (time.Time, time.Time, time.Duration, bool) {
+	settings := p.Spec.MetricsConfig.ResourceSettings(true)
+	if settings.Source != nil || discovery.IsBatch(w.Kind) {
+		return start, end, scope.step, false
+	}
+	if calibratesCPU(w, container) {
+		step := calibrationStep(series, settings)
+		if pod.Restarted[container] {
+			start = scope.cutoff
+		}
+		return start, end.Truncate(step), step, true
+	}
+	if !pod.Restarted[container] && settings.ReplicaAggregation == api.ReplicaAggregationMeanPercentile && p.PredictiveSettings() == nil {
+		step := series.SampleInterval(end.Sub(start))
+		if pod.Ended != nil {
+			return start, end, step, true
+		}
+		if scope.step > 30*time.Second {
+			return start, end.Truncate(step), step, true
+		}
+	}
+	return start, end, scope.step, false
 }
 
 func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, container string, p *api.OptimizationPolicy, pod observedPod, cpu bool, scope metricWindow) (*replicaObservations, error) {
@@ -364,9 +437,8 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 	if !start.Before(end) {
 		return nil, nil
 	}
+	observations, useRaw, err := replicaSamples(ctx, series, w, pod, container, cpu, p, start, end, &scope)
 	result.expected += int(math.Ceil(end.Sub(start).Seconds() / scope.step.Seconds()))
-	observations, useRaw, err := replicaSamples(ctx, series, w, pod, container, cpu,
-		p.Spec.MetricsConfig.ResourceSettings(cpu).Percentile, start, end, scope)
 	if err != nil {
 		if errors.Is(err, metrics.ErrNoData) {
 			if pod.Active && pod.Ended == nil && scope.now.Sub(start) > scope.maxAge {
@@ -376,23 +448,12 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 		}
 		return nil, err
 	}
-	buckets := map[int64]bool{}
 	if !useRaw {
 		if err := checkObservationClock(ctx, series, result, w, pod, container, start, end, cpu, scope); err != nil {
 			return nil, err
 		}
 	}
-	var podNewest time.Time
-	for _, point := range observations {
-		if point.Time.Before(start) || (pod.Ended != nil && point.Time.After(end)) || point.Time.After(time.Now()) {
-			continue
-		}
-		result.points = append(result.points, point)
-		if point.Time.After(podNewest) {
-			podNewest = point.Time
-		}
-		buckets[int64(point.Time.Sub(start)/scope.step)] = true
-	}
+	podNewest := result.recordSamples(observations, start, end, scope.step, pod.Ended != nil)
 	if _, ok := series.(metrics.ObservationClock); !ok && pod.Active && pod.Ended == nil {
 		if podNewest.IsZero() || scope.now.Sub(podNewest) > scope.maxAge {
 			return nil, fmt.Errorf("stale metrics for replica %s", pod.Name)
@@ -402,8 +463,67 @@ func collectReplicaMetrics(ctx context.Context, series metrics.SeriesProvider, w
 	if useRaw {
 		result.newestSource = podNewest
 	}
-	result.covered += len(buckets)
+	// A previous run must never establish freshness for a new container.
+	if cpu && pod.Restarted[container] && !discovery.IsBatch(w.Kind) && len(result.points) > 0 {
+		if err := result.includePriorCPU(ctx, series, w, pod, container, observations[0].Time, p.Spec.MetricsConfig.StartupIgnore.Duration, scope); err != nil {
+			return nil, err
+		}
+	}
 	return result, nil
+}
+
+// Count coverage once per interval even when several observations fall in it.
+func (r *replicaObservations) recordSamples(observations []metrics.Point, start, end time.Time, step time.Duration, ended bool) time.Time {
+	buckets := map[int64]bool{}
+	var podNewest time.Time
+	for _, point := range observations {
+		if point.Time.Before(start) || (ended && point.Time.After(end)) || point.Time.After(time.Now()) {
+			continue
+		}
+		r.points = append(r.points, point)
+		if point.Time.After(podNewest) {
+			podNewest = point.Time
+		}
+		buckets[int64(point.Time.Sub(start)/step)] = true
+	}
+	r.covered += len(buckets)
+	return podNewest
+}
+
+// Keep the same evaluation grid and one percentile per Pod across restarts.
+// The current run has already passed its independent startup and clock checks.
+func (r *replicaObservations) includePriorCPU(ctx context.Context, series metrics.SeriesProvider, w *discovery.Workload, pod observedPod, container string, first time.Time, ignore time.Duration, scope metricWindow) error {
+	provider, ok := series.(metrics.PriorCPUProvider)
+	restart := pod.Started[container]
+	if !ok || pod.Created.IsZero() || !first.Before(restart) || !restart.After(scope.cutoff) {
+		return nil
+	}
+	from := pod.Created.Add(ignore)
+	if from.Before(scope.cutoff) {
+		from = scope.cutoff
+	}
+	if !from.Before(restart) {
+		return nil
+	}
+	earlier, err := provider.PriorCPUSamples(ctx, w.Namespace, pod.Name, container, pod.Created, restart, first, scope.step, ignore)
+	if errors.Is(err, metrics.ErrNoData) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("prior CPU samples for %s: %w", pod.Name, err)
+	}
+	var verified []metrics.Point
+	for _, point := range earlier {
+		if !point.Time.Before(from) && point.Time.Before(restart) {
+			verified = append(verified, point)
+		}
+	}
+	if len(verified) > 0 {
+		r.points = append(verified, r.points...)
+		r.expected += int(math.Ceil(float64(restart.Sub(from)) / float64(scope.step)))
+		r.covered += len(verified)
+	}
+	return nil
 }
 
 func checkObservationClock(ctx context.Context, series metrics.SeriesProvider, result *replicaObservations, w *discovery.Workload, pod observedPod, container string, start, end time.Time, cpu bool, scope metricWindow) error {

@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -20,6 +21,9 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 		ns := specNamespace(ctx, "hpa-cpu")
 		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
 		dep := framework.NewDeploymentFixture(ns.Name, "scaled", 1, smokeContainers(smokeSamples()[:2])...)
+		if metric == "partial" {
+			dep.Spec.Template.Spec.Containers[0].Resources.Requests["cpu"] = resource.MustParse("500m")
+		}
 		dep.Annotations = map[string]string{"optipod.io/hpa-cpu-calibration": "app"}
 		if metric == "container" {
 			dep.Annotations["optipod.io/hpa-cpu-delay-budget"] = "0s"
@@ -47,6 +51,9 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 		}
 		Expect(env.Fixture.SetSeries(ctx, series)).To(Succeed())
 		p := framework.NewPolicyFixture(ns.Name, "cpu", api.ModeRecommend, framework.WithReconciliationInterval(time.Second))
+		if metric == "pod" {
+			p.Spec.MetricsConfig.CPU = &api.ResourceMetricsConfig{RollingWindow: metav1.Duration{Duration: 7 * 24 * time.Hour}}
+		}
 		Expect(env.Clients.Ctrl.Create(ctx, p)).To(Succeed())
 		waitForWorkloadReason(ctx, p, "HPA CPU calibration")
 		series = append(series, framework.FixtureSeries{Namespace: ns.Name, HorizontalPodAutoscaler: h.Name, SpacingSeconds: 30, HPACurrent: []float64{2}, HPADesired: []float64{1}})
@@ -59,6 +66,9 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 			series[len(series)-1].HPACurrent = []float64{1, 1, 1, 3}
 			series[len(series)-1].HPADesired = []float64{1, 1, 1, 3}
 			wantCPU, diagnostic = "181m", "sole CPU scale-out target 150m"
+		}
+		if metric == "partial" {
+			wantCPU, diagnostic = "500m", "CPU decrease held at current request"
 		}
 		Expect(env.Fixture.SetSeries(ctx, series)).To(Succeed())
 		Eventually(func() []string {
@@ -75,14 +85,30 @@ var _ = Describe("HPA CPU calibration", Label("conformance", "hpa-calibration"),
 				}
 				for _, rec := range record.Decision.Recommendations {
 					if rec.Container == "app" && record.Phase == "Recommended" {
+						if metric == "pod" && !strings.Contains(rec.Explanation, "extrapolated CPU from partial replica samples") {
+							return "missing replica coverage diagnostic"
+						}
 						return rec.Explanation
 					}
 				}
 			}
 			return ""
 		}, time.Minute, time.Second).Should(ContainSubstring(diagnostic))
+		if metric == "pod" {
+			trace, err := env.Fixture.Trace(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			var cpu, counts bool
+			for _, q := range trace {
+				if !strings.Contains(q.Query, ns.Name) || q.Step != "30" {
+					continue
+				}
+				cpu = cpu || (strings.Contains(q.Query, "rate(container_cpu_usage_seconds_total") && strings.Contains(q.Query, `container="app"`))
+				counts = counts || strings.Contains(q.Query, "kube_horizontalpodautoscaler_status_")
+			}
+			Expect(cpu && counts).To(BeTrue(), "seven-day CPU and HPA queries must share a 30s interval")
+		}
 		Expect(dep.Spec.Template).To(Equal(*before))
 		Expect(env.Clients.Ctrl.Get(ctx, client.ObjectKeyFromObject(h), h)).To(Succeed())
 		Expect(h.Spec).To(Equal(*hpaSpec))
-	}, Entry("external queue target", "external"), Entry("absolute pod CPU target", "pod"), Entry("sole absolute container CPU target", "container"))
+	}, Entry("partial fleet holds the current allocation", "partial"), Entry("external queue target", "external"), Entry("absolute pod CPU target", "pod"), Entry("sole absolute container CPU target", "container"))
 })

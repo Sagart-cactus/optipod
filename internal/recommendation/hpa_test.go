@@ -63,6 +63,9 @@ func TestReplayCannotCreditUnreachableCPUScaleOut(t *testing.T) {
 	if err != nil || got != 151 {
 		t.Fatalf("request %d, error %v", got, err)
 	}
+	if r.extrapolated != 1 {
+		t.Fatalf("expected one extrapolated interval, got %d", r.extrapolated)
+	}
 	if r.evaluate(150).maxDelay != 30 || r.evaluate(151).maxDelay != 0 {
 		t.Fatal("CPU scale-out boundary not reflected in delay")
 	}

@@ -203,20 +203,17 @@ func percentile(sorted []int64, p int) int64 {
 		return sorted[0]
 	}
 
-	// Calculate the index for the percentile
-	// Using the "nearest rank" method
-	rank := float64(p) / 100.0 * float64(len(sorted)-1)
-	lowerIndex := int(rank)
-	upperIndex := lowerIndex + 1
-
-	if upperIndex >= len(sorted) {
+	// Integer rank and remainder avoid rounding exact boundaries down.
+	if p <= 0 {
+		return sorted[0]
+	}
+	if p >= 100 {
 		return sorted[len(sorted)-1]
 	}
-
-	// Linear interpolation
-	fraction := rank - float64(lowerIndex)
-	lower := float64(sorted[lowerIndex])
-	upper := float64(sorted[upperIndex])
-
-	return int64(lower + fraction*(upper-lower))
+	rank := (len(sorted) - 1) * p
+	i, weight := rank/100, int64(rank%100)
+	lo, hi := sorted[i], sorted[i+1]
+	// Usage values are nonnegative. Split before multiplying to avoid overflow.
+	delta := hi - lo
+	return lo + delta/100*weight + (delta%100)*weight/100
 }

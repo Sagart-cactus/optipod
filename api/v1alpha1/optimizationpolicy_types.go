@@ -311,6 +311,7 @@ func (m MetricsConfig) ResourceSettings(cpu bool) ResourceMetricsConfig {
 	}
 	if o != nil {
 		r.ReplicaAggregation = o.ReplicaAggregation
+		r.Source = o.Source
 		if o.Percentile != "" {
 			r.Percentile = o.Percentile
 		}

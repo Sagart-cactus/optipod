@@ -11,6 +11,7 @@ import (
 	"github.com/optipod/optipod/test/e2e/framework"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -61,6 +62,81 @@ var _ = Describe("Parity: replica metrics and confidence", Label("parity", "metr
 		waitForBatchDecision(ctx, p, dep, "automatic pod metrics require a top-level workload")
 
 	})
+	It("keeps a custom CPU gauge for a young replica under a week-long mean policy", Label("cpu-gauge"), func(ctx context.Context) {
+		ns := specNamespace(ctx, "cpu-gauge")
+		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
+		dep := framework.NewDeploymentFixture(ns.Name, "worker", 1, smokeContainers(smokeSamples()[:1])...)
+		Expect(env.Clients.Ctrl.Create(ctx, dep)).To(Succeed())
+		pods, err := framework.WaitForPodCountReady(ctx, env.Clients, ns.Name, "app="+dep.Name, 1, framework.WaitOptions{Timeout: rolloutWaitTimeout})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Fixture.SetSeries(ctx, []framework.FixtureSeries{{Namespace: ns.Name, Pod: pods[0].Name, Container: "app", CPUCores: []float64{.125, .125, .125}, MemoryBytes: []float64{64 << 20, 64 << 20, 64 << 20}}})).To(Succeed())
+		p := framework.NewPolicyFixture(ns.Name, "gauge", api.ModeRecommend, framework.WithReconciliationInterval(time.Second))
+		factor, scale := 1.0, 2.0
+		p.Spec.MetricsConfig.CPU = &api.ResourceMetricsConfig{
+			ReplicaAggregation: api.ReplicaAggregationMeanPercentile,
+			RollingWindow:      metav1.Duration{Duration: 7 * 24 * time.Hour}, SafetyFactor: &factor,
+			Source: &api.MetricSource{Name: "app_cpu_demand_cores", Multiplier: &scale},
+		}
+		Expect(env.Clients.Ctrl.Create(ctx, p)).To(Succeed())
+		got := waitForDeploymentAnnotation(ctx, ns.Name, dep.Name, map[string]string{api.RecommendationAnnotationKey("app", "cpu-request"): "250m"})
+		Expect(got.Spec.Template).To(Equal(dep.Spec.Template))
+	})
+	It("retains verified CPU history across a real container restart", Label("cpu-restart"), func(ctx context.Context) {
+		ns := specNamespace(ctx, "cpu-restart")
+		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })
+		dep := framework.NewDeploymentFixture(ns.Name, "worker", 1, smokeContainers(smokeSamples()[:1])...)
+		// The inert fixture has no listener. Restart only the container, keeping
+		// the Pod UID and leaving ample time for a post-restart reconciliation.
+		grace := int64(1)
+		dep.Spec.Template.Spec.TerminationGracePeriodSeconds = &grace
+		dep.Spec.Template.Spec.Containers[0].LivenessProbe = &corev1.Probe{
+			ProbeHandler:        corev1.ProbeHandler{TCPSocket: &corev1.TCPSocketAction{Port: intstr.FromInt32(12345)}},
+			InitialDelaySeconds: 45, PeriodSeconds: 2, FailureThreshold: 1,
+		}
+		Expect(env.Clients.Ctrl.Create(ctx, dep)).To(Succeed())
+		pods, err := framework.WaitForPodCountReady(ctx, env.Clients, ns.Name, "app=worker", 1, framework.WaitOptions{Timeout: rolloutWaitTimeout})
+		Expect(err).NotTo(HaveOccurred())
+		original := pods[0]
+		Expect(framework.WaitForCondition(ctx, framework.WaitOptions{Timeout: 2 * time.Minute, Description: "worker container restarted in place"}, func(ctx context.Context) (bool, error) {
+			pod, err := env.Clients.Kube.CoreV1().Pods(ns.Name).Get(ctx, original.Name, metav1.GetOptions{})
+			if err != nil {
+				return false, err
+			}
+			if pod.UID != original.UID || len(pod.Status.ContainerStatuses) == 0 {
+				return false, nil
+			}
+			status := pod.Status.ContainerStatuses[0]
+			return status.RestartCount > 0 && status.Ready && status.State.Running != nil, nil
+		})).To(Succeed())
+		// The range fixture anchors each trace at query end. The previous run
+		// contains the 800m CPU peak. The current run alone would yield 100m.
+		Expect(env.Fixture.SetSeries(ctx, []framework.FixtureSeries{{
+			Namespace: ns.Name, Pod: original.Name, Container: "app", SpacingSeconds: 16,
+			CPUCores: []float64{0.8, 0.8, 0.1}, MemoryBytes: []float64{256 << 20, 256 << 20, 80 << 20},
+		}})).To(Succeed())
+		p := framework.NewPolicyFixture(ns.Name, "restart", api.ModeRecommend, framework.WithReconciliationInterval(time.Second))
+		one := 1.0
+		p.Spec.MetricsConfig.SafetyFactor = &one
+		p.Spec.MetricsConfig.Percentile = "P95"
+		p.Spec.MetricsConfig.CPU = &api.ResourceMetricsConfig{Percentile: "P100"}
+		Expect(env.Clients.Ctrl.Create(ctx, p)).To(Succeed())
+		got := waitForDeploymentAnnotation(ctx, ns.Name, dep.Name, map[string]string{
+			"optipod.io/recommendation.app.cpu-request":    "800m",
+			"optipod.io/recommendation.app.memory-request": "80Mi",
+		})
+		trace, err := env.Fixture.Trace(ctx)
+		Expect(err).NotTo(HaveOccurred())
+		var priorQuery bool
+		for _, q := range trace {
+			if strings.Contains(q.Query, "container_start_time_seconds") && strings.Contains(q.Query, original.Name) {
+				priorQuery = true
+				break
+			}
+		}
+		Expect(priorQuery).To(BeTrue())
+		Expect(got.Annotations["optipod.io/metrics-pods"]).To(ContainSubstring(`"restarted":{"app":true}`))
+	})
+
 	It("distinguishes zero replicas and zero eligible nodes from missing telemetry", Label("idle-workload"), func(ctx context.Context) {
 		ns := specNamespace(ctx, "idle-workload")
 		DeferCleanup(func(ctx context.Context) { Expect(framework.DeleteNamespace(ctx, env.Clients, ns.Name)).To(Succeed()) })

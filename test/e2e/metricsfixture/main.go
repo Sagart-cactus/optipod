@@ -349,7 +349,7 @@ func fixedMemoryPeaks(query string, points []float64, sampleEnd, spacing, start,
 	return values
 }
 
-var cpuMetricPattern = regexp.MustCompile(`container_cpu_usage_seconds_total`)
+var cpuMetricPattern = regexp.MustCompile(`container_cpu_usage_seconds_total|app_cpu_demand_cores`)
 
 func isCPUQuery(query string) bool {
 	return cpuMetricPattern.MatchString(query)

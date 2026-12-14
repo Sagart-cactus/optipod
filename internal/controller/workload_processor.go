@@ -807,6 +807,15 @@ func (wp *WorkloadProcessor) computeRecommendations(ctx context.Context, workloa
 			continue
 		}
 
+		if h := containerMetrics.HPAHistory; h != nil {
+			current := container.Resources
+			if safetyState != nil {
+				if actual, ok := safetyState.Current[container.Name]; ok {
+					current = actual
+				}
+			}
+			h.CurrentRequestMilli = current.Requests.Cpu().MilliValue()
+		}
 		// Compute recommendation
 		rec, err := wp.recommendationEngine.ComputeRecommendation(containerMetrics, containerPolicy)
 		if errors.Is(err, metrics.ErrNoData) {

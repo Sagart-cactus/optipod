@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +48,29 @@ func (p *PrometheusProvider) GetResourceSamples(ctx context.Context, ns, pod, co
 	end := time.Now()
 	result, warnings, err := p.queryRange(ctx, query, v1.Range{Start: end.Add(-window), End: end, Step: p.SampleInterval(window)})
 	return matrixPoints(result, warnings, err, cpu)
+}
+
+// ReplicaCPUProvider samples a native CPU rate on a grid anchored at end.
+type ReplicaCPUProvider interface {
+	ReplicaCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error)
+}
+
+func (s *configuredSeries) ReplicaCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
+	if s.source(true) != nil {
+		return nil, ErrNoData
+	}
+	return s.base.ReplicaCPUSamples(ctx, ns, pod, container, start, end, step)
+}
+
+func (p *PrometheusProvider) ReplicaCPUSamples(ctx context.Context, ns, pod, container string, start, end time.Time, step time.Duration) ([]Point, error) {
+	last := end.Truncate(time.Second)
+	if last.Before(start) || step <= 0 {
+		return nil, ErrNoData
+	}
+	first := last.Add(-last.Sub(start).Truncate(step))
+	query := fmt.Sprintf(`rate(container_cpu_usage_seconds_total{namespace=%q,pod=%q,container=%q}[1m])`, ns, pod, container)
+	result, warnings, err := p.queryRange(ctx, query, v1.Range{Start: first, End: last, Step: step})
+	return matrixPoints(result, warnings, err, true)
 }
 
 // GetExecutionSamples reads actual scrapes for a short, finished container.
@@ -126,14 +150,47 @@ func executionPoints(result model.Value, warnings v1.Warnings, err error, start,
 			}
 			// Never join different counters or estimate across a reset.
 			if havePrevious && sample.Timestamp > previous.Timestamp && sample.Value >= previous.Value {
-				seconds := sample.Timestamp.Sub(previous.Timestamp).Seconds()
-				values = append(values, model.SamplePair{Timestamp: sample.Timestamp, Value: (sample.Value - previous.Value) / model.SampleValue(seconds)})
+				rate := counterRateMilli(previous, sample)
+				values = append(values, model.SamplePair{Timestamp: sample.Timestamp, Value: rate})
 			}
 			previous, havePrevious = sample, true
 		}
 		series.Values = values
 	}
-	return matrixPoints(matrix, nil, nil, cpu)
+	// Counter deltas are already expressed in millicores.
+	return matrixPoints(matrix, nil, nil, false)
+}
+
+// counterRateMilli accepts finite, ordered samples from one cumulative CPU
+// counter. Work in decimal seconds through the final ceiling. Subtracting
+// floating-point counters first can turn 4.1 cores-seconds / 5s into 821m.
+func counterRateMilli(previous, current model.SamplePair) model.SampleValue {
+	decimal := func(v model.SampleValue) *big.Rat {
+		n, _ := new(big.Rat).SetString(strconv.FormatFloat(float64(v), 'g', -1, 64))
+		return n
+	}
+	delta := new(big.Rat).Sub(decimal(current.Value), decimal(previous.Value))
+	// Prometheus model.Time stores milliseconds.
+	delta.Mul(delta, big.NewRat(1_000_000, int64(current.Timestamp-previous.Timestamp)))
+	whole, remainder := new(big.Int), new(big.Int)
+	whole.QuoRem(delta.Num(), delta.Denom(), remainder)
+	if remainder.Sign() > 0 {
+		whole.Add(whole, big.NewInt(1))
+	}
+	if !whole.IsInt64() {
+		return model.SampleValue(math.Inf(1))
+	}
+	return model.SampleValue(whole.Int64())
+}
+
+func coresToMilli(cores float64) float64 {
+	milli := cores * 1000
+	// Keep exact whole-millicore decimal gauges whole, without suppressing
+	// even small genuine fractions above the boundary.
+	if n := math.Round(milli); n/1000 == cores {
+		return n
+	}
+	return milli
 }
 
 func matrixPoints(result model.Value, warnings v1.Warnings, err error, cpu bool) ([]Point, error) {
@@ -159,7 +216,7 @@ func matrixPoints(result model.Value, warnings v1.Warnings, err error, cpu bool)
 				return nil, fmt.Errorf("invalid metric sample: %v", v)
 			}
 			if cpu {
-				v *= 1000
+				v = coresToMilli(v)
 			}
 			if v >= float64(math.MaxInt64) {
 				return nil, fmt.Errorf("metric sample overflows resource quantity")

@@ -533,6 +533,21 @@ If webhook fails to parse annotations:
 - [Troubleshooting](../guides/troubleshooting.md) - Common issues and solutions
 - [CLI Tools](cli-tools.md) - Recommendation report script reference
 
+### optipod.io/cpu-burst-window and optipod.io/memory-burst-window
+
+Enable either annotation on the workload to protect recent peaks in native Prometheus scrapes. Both are off by default.
+
+```yaml
+metadata:
+  annotations:
+    optipod.io/cpu-burst-window: "5m"
+    optipod.io/memory-burst-window: "15m"
+```
+
+Choose a lookback from 1 minute to 1 hour. OptiPod also respects the resource window, container lifetime and startup exclusion. It reads one extra raw range per eligible Pod and enabled resource per scraper. CPU uses the highest rate between consecutive scrapes of the same counter, ignoring resets. Memory uses the highest working-set sample. The peak can raise the sizing baseline before headroom and policy bounds. It never contributes extra percentile votes or HPA intervals. The decision reports the raw peak. Missing raw data from an active container withholds sizing. Use native Prometheus metrics for the selected resource. Metrics Server, custom gauges and JVM memory are unsupported for this option.
+
+The peak covers only observable demand. A short CPU burst can still be diluted by the scrape interval, and a memory spike between scrapes can disappear completely. Choose a scrape interval short enough for the workload.
+
 ### optipod.io/hpa-cpu-calibration
 
 Set this annotation on the workload's top-level metadata to opt individual containers into HPA-aware CPU sizing. Its value is a comma-separated list of container names. Remove the annotation to return those containers to the policy's ordinary CPU calculation.
@@ -545,7 +560,11 @@ metadata:
 
 OptiPod reads the target HPA and its historical current and desired replica counts from Prometheus. This works for external metrics, including KEDA-generated HPAs, and absolute CPU targets. Percentage-utilization targets keep the existing protections for their request denominators. Memory uses the policy's existing calculation.
 
-The controller replays CPU demand in time order. It averages sampled container CPU per replica, multiplies by the HPA's observed current replicas, and carries unfinished CPU work into the next consecutive interval. Scale-in uses the smaller desired serving fleet. Scale-out takes effect once the HPA reports the added replicas. For a sole absolute container CPU target, or an absolute pod CPU target on a single-container template, a candidate at or below the target cannot earn new replicas under the contention assumption. In this case the replay follows observed scale-downs and suppresses later scale-outs until a new contiguous segment starts. Mixed metrics, external metrics, and pod-wide targets with multiple containers follow the observed replica trajectory. Missing intervals start a new replay segment.
+For a seven-day window, native CPU rates and replica counts use the same 30-second grid. The controller splits long histories into up to three range queries per series and increases the interval for longer windows. Custom CPU gauges keep their existing cadence. Only the named containers use the replay grid.
+
+The controller replays CPU demand in time order. It averages sampled container CPU per replica, multiplies by the HPA's observed current replicas, and carries unfinished CPU work into the next consecutive interval. Scale-in uses the smaller desired serving fleet. For Deployments and StatefulSets, serving capacity is capped by the historical Ready count from kube-state-metrics. Zero Ready replicas break the replay segment. A latest count of zero withholds sizing. For a sole absolute container CPU target, or an absolute pod CPU target on a single-container template, a candidate at or below the target cannot earn new replicas under the contention assumption. In this case the replay follows observed scale-downs and suppresses later scale-outs until a new contiguous segment starts. Mixed metrics, external metrics, and pod-wide targets with multiple containers follow the observed replica trajectory. Missing intervals start a new replay segment. If fewer CPU samples than current replicas are available in an aligned interval, the decision reports how often the model extrapolated from partial replica samples. CPU reductions are held at the current request when the latest interval is incomplete, fewer than 90% of expected replica samples or aligned intervals are present, or readiness data is missing for a supported workload. A higher policy minimum coverage also applies to replica samples. If no current request is available, or the policy maximum prevents that hold, sizing is withheld. The explanation reports sample counts, coverage, readiness and coverage confidence. Confidence describes data completeness only.
+
+The optional workload annotation `optipod.io/hpa-cpu-work-sharing: "isolated"` protects a serial or partitioned worker at the busiest observed replica peak before headroom and policy bounds. The default `shared` models work redistribution.
 
 OptiPod selects the smallest whole-millicore request that can serve the observed work over the window and keep the modeled maximum drain time within the delay budget. The workload annotation `optipod.io/hpa-cpu-delay-budget` accepts a nonnegative duration, defaults to `30s`, and supports `0s` for zero modeled backlog. The policy's headroom, bounds and predictive settings then apply. The decision compares the configured percentile and final request by modeled maximum delay and mean CPU reserved across the observed fleet. A policy cap can leave the final request above the delay budget in the replay.
 
