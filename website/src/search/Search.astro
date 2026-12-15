@@ -163,6 +163,9 @@ const label = Astro.locals.t('search.label');
   customElements.define('docs-search', DocsSearch);
 </script>
 <style>
+  :global(body[data-search-modal-open]) {
+    overflow: hidden;
+  }
   docs-search {
     display: contents;
   }
