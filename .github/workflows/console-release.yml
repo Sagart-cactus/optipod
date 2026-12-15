@@ -30,13 +30,23 @@ jobs:
           go test ./internal/consoleinstall ./internal/consoletls ./internal/consoleenroll
       - name: Build matching CLI binaries and charts
         run: bash hack/console/package.sh .dev/console/release
-      - name: Verify native packaged installer
+      - name: Verify all console archives and test the native installer
         run: |
-          mkdir /tmp/console-release-test
-          tar -xzf .dev/console/release/optipod-console_0.3.1_linux_amd64.tar.gz -C /tmp/console-release-test
-          test "$(/tmp/console-release-test/optipod-console version)" = 0.3.1
-          /tmp/console-release-test/optipod-console onboard --help
+          set -euo pipefail
+          testdir=$(mktemp -d)
+          trap 'rm -rf -- "$testdir"' EXIT
           (cd .dev/console/release && sha256sum -c SHA256SUMS)
+          for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+            dir="$testdir/$platform"
+            mkdir "$dir"
+            tar -xzf ".dev/console/release/optipod-console_0.3.1_${platform}.tar.gz" -C "$dir"
+            test -x "$dir/optipod-console"
+            cmp LICENSE "$dir/LICENSE"
+            test -s "$dir/THIRD_PARTY_NOTICES"
+            go run ./internal/tools/notices "$dir/optipod-console" | cmp - "$dir/THIRD_PARTY_NOTICES"
+          done
+          test "$("$testdir/linux_amd64/optipod-console" version)" = 0.3.1
+          "$testdir/linux_amd64/optipod-console" onboard --help
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: console-release-bundle

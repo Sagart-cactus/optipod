@@ -17,14 +17,22 @@ assert 'ChartVersion = "0.3.1"' in version
 plan = pathlib.Path('internal/consoleinstall/plan.go').read_text()
 assert 'ControllerVersion = "1.6.0-console.1"' in plan
 PY
-for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
-  os=${target%/*}; arch=${target#*/}
-  staging=$(mktemp -d)
+package_console() (
+  os=${1%/*}; arch=${1#*/}
+  staging=$(mktemp -d "$output/.console-package.XXXXXXXX")
+  trap 'rm -rf -- "$staging"' EXIT
   CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
     -ldflags "-s -w -X github.com/optipod/optipod/internal/consoleversion.Version=$version" \
     -o "$staging/optipod-console" ./cmd/optipod-console
-  tar -czf "$output/optipod-console_${version}_${os}_${arch}.tar.gz" -C "$staging" optipod-console
-  rm -rf "$staging"
+  cp LICENSE "$staging/LICENSE"
+  go run ./internal/tools/notices "$staging/optipod-console" > "$staging/THIRD_PARTY_NOTICES"
+  archive="optipod-console_${version}_${os}_${arch}.tar.gz"
+  # Keep macOS extended-attribute sidecars out of locally built archives.
+  COPYFILE_DISABLE=1 tar -czf "$staging/$archive" -C "$staging" optipod-console LICENSE THIRD_PARTY_NOTICES
+  mv "$staging/$archive" "$output/$archive"
+)
+for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+  package_console "$target"
 done
 helm dependency build charts/optipod-console --skip-refresh
 helm lint charts/optipod-console --set server.existingSecret=release-test
