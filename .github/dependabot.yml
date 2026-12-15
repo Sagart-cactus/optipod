@@ -21,6 +21,23 @@ updates:
           - "minor"
           - "patch"
 
+  # Website and browser test dependencies
+  - package-ecosystem: "npm"
+    directories:
+      - "/website"
+      - "/hack/console/ui"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    groups:
+      npm-dependencies:
+        update-types:
+          - "minor"
+          - "patch"
+
   # GitHub Actions dependency updates
   - package-ecosystem: "github-actions"
     directory: "/"

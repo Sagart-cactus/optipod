@@ -24,15 +24,15 @@ jobs:
       OPTIPOD_CONSOLE_UI_E2E: "1"
       OPTIPOD_INSTALLER_E2E_CONTROLLER_IMAGE: docker.io/optipod-e2e/installer-controller:dev
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: true
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v3.14.0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
       - name: Install browser E2E runtime
@@ -79,7 +79,7 @@ jobs:
           docker run --rm optipod-console:ci --help
           helm lint charts/optipod-console --set server.existingSecret=test
           helm template console charts/optipod-console --set server.existingSecret=test --set agent.enabled=true --set agent.clusterID=test --set agent.serverURL=https://console.example --set agent.existingSecret=test > /tmp/console.yaml
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:
           name: console-e2e-results

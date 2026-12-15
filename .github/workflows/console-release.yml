@@ -14,12 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version-file: go.mod
           cache: true
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v3.14.0
       - name: Check release tag and supported protocol
@@ -37,7 +37,7 @@ jobs:
           test "$(/tmp/console-release-test/optipod-console version)" = 0.3.1
           /tmp/console-release-test/optipod-console onboard --help
           (cd .dev/console/release && sha256sum -c SHA256SUMS)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: console-release-bundle
           path: .dev/console/release/*
@@ -52,22 +52,22 @@ jobs:
       packages: write
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Require a reviewed main-branch commit
         run: git merge-base --is-ancestor HEAD origin/main
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: console-release-bundle
           path: release
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: console
         with:
           context: .
@@ -81,7 +81,7 @@ jobs:
           sbom: true
           cache-from: type=gha,scope=console
           cache-to: type=gha,mode=max,scope=console
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         id: controller
         with:
           context: .
@@ -95,7 +95,7 @@ jobs:
           cache-from: type=gha,scope=console-controller
           cache-to: type=gha,mode=max,scope=console-controller
       - name: Install verified signing tools
-        uses: sigstore/cosign-installer@v4.1.3
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
       - name: Sign and verify immutable images and release checksums
         env:
           CONSOLE_DIGEST: ${{ steps.console.outputs.digest }}
@@ -116,7 +116,7 @@ jobs:
           cosign sign-blob --yes --bundle release/SHA256SUMS.sigstore.json release/SHA256SUMS
           cosign verify-blob --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" \
             --bundle release/SHA256SUMS.sigstore.json release/SHA256SUMS
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
         with:
           version: v3.14.0
       - name: Publish versioned charts and downloadable installer
