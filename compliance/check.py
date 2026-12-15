@@ -22,6 +22,10 @@ def fingerprint(data):
 def inventory(files):
     entries = {}
     for path, data in files.items():
+        if Path(path).name == "package.json":
+            if not any(str(Path(path).with_name(name)) in files
+                       for name in ("package-lock.json", "npm-shrinkwrap.json")):
+                raise ValueError(f"Missing npm lock for {path}")
         if path == "go.sum":
             for row in data.decode().splitlines():
                 name, version, digest = row.split()
@@ -91,8 +95,9 @@ def snapshot(revision):
                                      revision]).decode().split("\0")
     files = {}
     for path in paths:
-        if (path in ("go.mod", "go.sum") or
-                Path(path).name in ("package.json", "package-lock.json", "Chart.lock", "Chart.yaml")
+        if (Path(path).name in ("go.mod", "go.sum", "go.work", "go.work.sum",
+                                "package.json", "package-lock.json", "npm-shrinkwrap.json",
+                                "Chart.lock", "Chart.yaml")
                 or (path.startswith("charts/") and path.endswith(".tgz"))):
             files[path] = subprocess.check_output(["git", "show", revision + ":" + path])
     return inventory(files)
