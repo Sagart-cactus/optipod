@@ -4,3 +4,10 @@ description: Single-instance evaluation PostgreSQL for the OptiPod console; prod
 type: application
 version: 0.1.0
 appVersion: "18.7"
+icon: https://raw.githubusercontent.com/Sagart-cactus/optipod/main/website/src/assets/images/optipod-logo.svg
+home: https://github.com/Sagart-cactus/optipod
+sources:
+  - https://github.com/Sagart-cactus/optipod
+maintainers:
+  - name: Sagar Trivedi
+    url: https://github.com/Sagart-cactus

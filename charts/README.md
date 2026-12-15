@@ -107,8 +107,8 @@ webhook:
 
 ## Documentation
 
-- **[Installation Guide](INSTALLATION.md)** - Step-by-step installation instructions
-- **[Architecture](ARCHITECTURE.md)** - Design decisions and comparisons
+- **[Installation Guide](../docs/INSTALLATION.md)** - Step-by-step installation instructions
+- **[Architecture](../docs/concepts/architecture.md)** - Components and data flow
 - **[Chart README](optipod/README.md)** - Detailed chart documentation
 
 ## Configuration
@@ -279,11 +279,11 @@ We chose a unified chart (CRDs + Controller + Webhook in one) because:
 4. ✅ **Easier maintenance** - One chart to update
 5. ✅ **Flexible** - Components can be disabled via values
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed comparison of approaches.
+See the [architecture overview](../docs/concepts/architecture.md) for how the components work together.
 
 ## Troubleshooting
 
-See [INSTALLATION.md](INSTALLATION.md#troubleshooting) for common issues and solutions.
+See the [troubleshooting guide](../docs/guides/troubleshooting.md) for common issues and solutions.
 
 ### Quick Checks
 
@@ -308,9 +308,9 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for contribution guidelines.
 
 ## Support
 
-- **Documentation**: https://optipod.io/docs
-- **Issues**: https://github.com/optipod/optipod/issues
-- **Community**: https://optipod.io/community
+- [Documentation](https://sagart-cactus.github.io/optipod/docs/)
+- [GitHub Issues](https://github.com/Sagart-cactus/optipod/issues)
+- [GitHub Discussions](https://github.com/Sagart-cactus/optipod/discussions)
 
 ## License
 
