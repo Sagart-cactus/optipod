@@ -95,7 +95,7 @@ The site deploys automatically via GitHub Actions when changes are pushed to `ma
 
 ### GitHub Pages
 
-Workflow: `.github/workflows/website-build.yml`
+[GitHub Pages workflow](../.github/workflows/static.yml)
 - Builds on push to `website/**` paths
 - Deploys to GitHub Pages
 - URL: `https://sagart-cactus.github.io/optipod/`
@@ -144,4 +144,6 @@ Avoid marketing hype. Prefer clarity, precision, and calm confidence.
 
 ## License
 
-Apache 2.0 - See [LICENSE.md](../LICENSE.md)
+OptiPod is licensed under the [Apache License 2.0](../LICENSE).
+
+The website incorporates the AstroWind template by onWidget. Its [MIT license and copyright notice](LICENSE.md) are included in the published site.
