@@ -230,20 +230,21 @@ OptiPod is built around conservative defaults and explicit, policy-driven contro
 - **Explainable recommendations**: usage window, percentile choice, and safety margin are visible before applying.
 - **Update strategy control**: allow/disallow in-place resize; block disruptive recreation unless you opt in.
 
-## OptiPod vs VPA comparison
+## Choosing a vertical sizing approach
 
-Legend: ✅ supported, ❌ not supported, ⚠️ supported with caveats.
+Both OptiPod and [Kubernetes Vertical Pod Autoscaler (VPA)](https://kubernetes.io/docs/concepts/workloads/autoscaling/vertical-pod-autoscale/)
+can recommend resources and apply changes. The main difference is how a team
+defines the scope and rollout of a policy.
 
-| Capability | OptiPod | Kubernetes VPA |
+| Decision | OptiPod | Kubernetes VPA |
 | --- | --- | --- |
-| GitOps-safe (ArgoCD compatible) | ✅ | ❌ |
-| Server-Side Apply (SSA) support | ✅ | ❌ |
-| Safe by default (Recommend mode) | ✅ | ⚠️ |
-| Explainable recommendations | ✅ | ⚠️ |
-| Policy-driven safety | ✅ | ⚠️ |
-| Multiple update strategies | ✅ | ❌ |
+| Select workloads | One OptimizationPolicy selects workloads across namespaces using selectors. | A VPA object points to a target workload with `targetRef`. |
+| Review first | Use Recommend mode and inspect workload annotations. | Use Off mode and inspect VPA status. |
+| Apply changes | Choose webhook or server-side apply behavior and configure resize and recreation controls. | Choose an update mode such as Initial, Recreate or InPlaceOrRecreate, subject to cluster support. |
 
-⚠️ Typically means you *can* achieve the outcome, but it’s easier to run into GitOps conflicts and/or less predictable rollouts depending on configuration and workload constraints.
+Avoid running multiple automatic writers for the same resources. Start with
+recommendations and review [GitOps ownership](docs/guides/gitops-integration.md)
+before enabling changes.
 
 ## Who OptiPod is for
 

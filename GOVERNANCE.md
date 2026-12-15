@@ -10,7 +10,7 @@ OptiPod is a Kubernetes operator focused on safe, explainable optimization of CP
 
 OptiPod currently uses a **single-maintainer** model.
 
-- **Project Lead / Maintainer**: Repo owner (see `CODEOWNERS` if/when added)
+- **Project Lead / Maintainer**: Sagar Trivedi ([@Sagart-cactus](https://github.com/Sagart-cactus)), acting independently. See [CODEOWNERS](.github/CODEOWNERS) for review assignments.
 - **Contributors**: Anyone who submits issues, discussions, documentation, or pull requests
 
 ## Decision Making
@@ -35,7 +35,37 @@ Typical criteria:
 - Demonstrated good judgment around safety, compatibility, and backwards-compatibility
 - Willingness to help with triage and releases
 
-The Maintainer will propose additions publicly (issue/discussion) and document maintainers in this file.
+Anyone may suggest a candidate, including themselves. After obtaining the
+candidate's consent, the maintainer opens a public nomination with examples
+of their work and proposed responsibilities. The candidate confirms their
+availability and affiliation. Allow at least seven calendar days for feedback.
+Record the decision and rationale in the same thread. Update the public
+maintainer roster, this document, review assignments and access together.
+
+## Review and conflicts
+
+Disclose relevant conflicts on the proposal. Seek an independent review for
+changes that directly benefit the decision maker or affect release security.
+If there is disagreement, summarize the alternatives and trade-offs publicly
+and invite further evidence. The project lead records the final decision and
+may reopen it when new evidence emerges. Private security reports stay
+confidential through coordinated disclosure.
+
+## Releases and succession
+
+The maintainer reviews test results and migration notes, authorizes the
+release tag and verifies the published artifacts. Propose changes to this
+process through a public pull request.
+
+A maintainer may step down by proposing a handoff in a public issue. Confirm
+the successor's acceptance, record the decision, transfer repository and
+registry access, rotate credentials, and verify a release rehearsal before
+retiring the former maintainer's access.
+
+If the sole maintainer is unavailable, contributors may document contact
+attempts and nominate a willing successor publicly. A nomination cannot grant
+access. Pause privileged releases until the account owner or hosting provider
+restores authorized administration. Document any remaining access gaps.
 
 ## Code of Conduct
 
