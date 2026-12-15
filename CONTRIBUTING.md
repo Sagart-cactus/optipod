@@ -12,7 +12,7 @@ constructive in all interactions.
 
 ### Prerequisites
 
-- Go 1.21 or later
+- Go 1.26.0 or later (see [go.mod](go.mod))
 - Docker (for building container images)
 - Kubernetes cluster (for testing)
 - Make
@@ -64,8 +64,29 @@ constructive in all interactions.
 4. Commit your changes with a descriptive message:
 
    ```bash
-   git commit -m "feat: add new feature description"
+   git commit -s -m "feat: add new feature description"
    ```
+
+### Sign off every commit
+
+Read the [Developer Certificate of Origin 1.1](https://developercertificate.org/).
+Only sign off if you can certify that you have the right to submit the work
+under the applicable license. Use your own name and email in Git. The
+`-s` flag adds a `Signed-off-by: Your Name <you@example.org>` trailer.
+A cryptographic signature alone does not add this trailer.
+
+The DCO check compares the author and trailer on every commit introduced
+by the pull request, including merge commits. In PRs opened by Dependabot,
+the check also accepts the bot's `support@github.com` sign-off for its
+GitHub noreply address when GitHub confirms the bot authored the commit
+and its signature is valid. Each commit is verified separately.
+
+If you forgot your sign-off on your own most recent commit, run
+`git commit --amend --no-edit -s`.
+For earlier commits, use an interactive rebase to edit and amend only your
+own commits. Ask other authors to correct their own sign-offs. Coordinate
+before rewriting a shared branch and use `git push --force-with-lease`
+only on your own PR branch after reviewing the remote changes.
 
 ### Commit Message Format
 
@@ -180,6 +201,14 @@ All submissions require review from code owners. Reviews focus on:
 
 ## License
 
-By contributing to Optipod, you agree that your contributions will be licensed under the Apache License 2.0.
+By contributing code to OptiPod you agree to license it under the
+[Apache License 2.0](LICENSE). This includes code samples and build scripts.
+
+For new documentation prose and illustrations contributed after this policy
+is adopted, you also agree to make them available under
+[Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
+Credit the author and source, link the license and indicate modifications.
+Existing material retains its original terms. Preserve third-party notices
+and identify the source and license of any imported work in the pull request.
 
 Thank you for contributing to Optipod! 🚀
