@@ -35,6 +35,9 @@ Describe any manual testing performed:
 
 ## Checklist
 
+- [ ] Every commit has its author's DCO sign-off
+- [ ] Imported material includes its source, license and required notices
+
 - [ ] My code follows the project's coding standards
 - [ ] I have performed a self-review of my code
 - [ ] I have commented my code, particularly in hard-to-understand areas
