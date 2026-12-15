@@ -1,0 +1,97 @@
+name: DCO
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  signoff:
+    name: DCO sign-off
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check each commit introduced by the PR
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init --quiet --bare "$RUNNER_TEMP/dco.git"
+          cd "$RUNNER_TEMP/dco.git"
+          git fetch --quiet --no-tags --filter=tree:0 \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
+            "$BASE_SHA" "refs/pull/$PR_NUMBER/head:refs/heads/proposed"
+
+          if [[ "$(git rev-parse refs/heads/proposed)" != "$HEAD_SHA" ]]; then
+            echo "The PR head changed. Use the check for the current revision."
+            exit 1
+          fi
+
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          def git(*args):
+              return subprocess.check_output(["git", *args])
+
+          def is_dependabot(user):
+              return (
+                  isinstance(user, dict)
+                  and user.get("id") == 49699333
+                  and user.get("login") == "dependabot[bot]"
+                  and user.get("type") == "Bot"
+              )
+
+          def verified_dependabot(sha, author, signers):
+              # Dependabot signs off with its support address. Git metadata alone
+              # cannot authenticate the bot, so verify the PR and each commit.
+              if author != b"dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>":
+                  return False
+              if b"dependabot[bot] <support@github.com>" not in signers:
+                  return False
+              try:
+                  event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+                  if not is_dependabot(event["pull_request"]["user"]):
+                      return False
+                  endpoint = f"repos/{os.environ['GITHUB_REPOSITORY']}/commits/{sha}"
+                  commit = json.loads(subprocess.check_output(["gh", "api", endpoint], timeout=30))
+                  verification = commit["commit"]["verification"]
+                  return (
+                      commit["sha"] == sha and is_dependabot(commit["author"])
+                      and verification["verified"] is True and verification["reason"] == "valid"
+                  )
+              except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+                  print(f"{sha[:12]} could not be verified with GitHub.")
+                  return False
+
+          revision = os.environ["BASE_SHA"] + ".." + os.environ["HEAD_SHA"]
+          commits = git("rev-list", revision).decode("ascii").splitlines()
+          if not commits:
+              sys.exit("No PR commits found for the event revision.")
+
+          fmt = "%an <%ae>%x00%(trailers:key=Signed-off-by,valueonly,unfold)"
+          identity = re.compile(rb"[^<>\x00-\x1f\x7f]+ <[^<>@\s]+@[^<>@\s]+>")
+          failed = False
+          for sha in commits:
+              record = git("log", "--no-walk", "--no-notes", "--format=" + fmt, sha)
+              author, trailers = record.split(b"\0", 1)
+              signers = trailers.split(b"\n")
+              if not identity.fullmatch(author) or (author not in signers and not verified_dependabot(sha, author, signers)):
+                  print(f"{sha[:12]} needs a Signed-off-by trailer matching its author.")
+                  failed = True
+
+          if failed:
+              sys.exit(1)
+          print(f"Verified sign-offs on {len(commits)} PR commit(s).")
+          PY
