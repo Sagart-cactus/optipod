@@ -12,15 +12,19 @@ def fixture(binary="manager", arch="amd64"):
     packages = []
     for name, (version, declared) in REVIEWED.items():
         platform = arch if name == "base-files" else "all"
-        url = f"pkg:deb/debian/{name}@{quote(version)}?arch={platform}"
+        url = f"pkg:deb/debian/{name}@{quote(version)}?arch={platform}&distro=debian-13.8"
+        if name == "tzdata-legacy":
+            url += "&upstream=tzdata"
         packages.append({
             "name": name, "versionInfo": version, "licenseDeclared": declared,
             "licenseConcluded": "NOASSERTION", "SPDXID": "SPDXRef-Package-deb-" + name,
             "externalRefs": [{"referenceType": "purl", "referenceLocator": url}],
         })
     packages.append({"name": "example.org/go-module", "versionInfo": "v1.0.0"})
+    application = {"fileName": binary, "fileTypes": ["APPLICATION", "BINARY"],
+                   "checksums": [{"algorithm": "SHA256", "checksumValue": "a" * 64}]}
     return {"SPDXID": "SPDXRef-DOCUMENT", "spdxVersion": "SPDX-2.3",
-            "files": [{"fileName": binary}], "packages": packages}
+            "files": [application], "packages": packages}
 
 
 class ImageReview(unittest.TestCase):
@@ -73,3 +77,42 @@ class ImageReview(unittest.TestCase):
     def test_swapped_documents(self):
         self.assertTrue(list(review(fixture(), "optipod-agent", "amd64")))
         self.assertTrue(list(review(fixture(), "manager", "arm64")))
+
+    def test_unidentified_debian_packages(self):
+        for evidence in ({"sourceInfo": "acquired from /var/lib/dpkg/status.d/extra"},
+                         {"sourceInfo": "dPkG DB"}, {"SPDXID": "SPDXRef-Package-dpkg-extra"},
+                         {"externalRefs": [{"referenceType": "purl",
+                                            "referenceLocator": "pkg:DEB/debian/extra@1"}]}):
+            with self.subTest(evidence=evidence):
+                doc = fixture()
+                doc["packages"].append({"name": "extra", "licenseDeclared": "GPL-3.0-only", **evidence})
+                self.assertIn("new Debian package extra", " ".join(review(doc, "manager", "amd64")))
+
+    def test_debian_qualifiers(self):
+        for name, suffix in (("base-files", "arch=amd64&distro=ubuntu-22.04"),
+                             ("base-files", "arch=amd64&distro=debian-13.8&arch="),
+                             ("base-files", "arch=amd64&distro=debian-13.8&bad"),
+                             ("base-files", "arch=amd64"),
+                             ("netbase", "arch=all&distro=debian-13.8&upstream=extra"),
+                             ("tzdata-legacy", "arch=all&distro=debian-13.8")):
+            with self.subTest(name=name, suffix=suffix):
+                doc = fixture()
+                package = next(p for p in doc["packages"] if p["name"] == name)
+                ref = package["externalRefs"][0]
+                ref["referenceLocator"] = ref["referenceLocator"].partition("?")[0] + "?" + suffix
+                self.assertIn("package URL", " ".join(review(doc, "manager", "amd64")))
+
+    def test_spdx_version_and_application(self):
+        doc = fixture()
+        doc["spdxVersion"] = "SPDX-2.weird"
+        with self.assertRaisesRegex(ValueError, "SPDX 2.3"):
+            list(review(doc, "manager", "amd64"))
+        for change in ({"fileTypes": ["TEXT"]}, {"checksums": []},
+                       {"checksums": [{"algorithm": "SHA256", "checksumValue": "g" * 64}]}):
+            with self.subTest(change=change):
+                doc = fixture()
+                doc["files"][0].update(change)
+                self.assertTrue(list(review(doc, "manager", "amd64")))
+        doc = fixture()
+        doc["files"].extend(fixture("optipod-agent")["files"])
+        self.assertTrue(list(review(doc, "manager", "amd64")))
