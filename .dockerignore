@@ -20,6 +20,7 @@
 # Re-include Go module files
 !go.mod
 !go.sum
+!LICENSE
 
 # Embedded console assets and database migrations
 !internal/console/schema.sql

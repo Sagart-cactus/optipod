@@ -9,16 +9,20 @@ COPY . .
 
 FROM source AS agent-builder
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -trimpath -o /optipod-agent ./cmd/optipod-agent
+RUN go run ./internal/tools/notices /optipod-agent > THIRD_PARTY_NOTICES
 
 FROM source AS console-builder
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -trimpath -ldflags "-X github.com/optipod/optipod/internal/consoleversion.Version=${VERSION}" -o /optipod-console ./cmd/optipod-console
+RUN go run ./internal/tools/notices /optipod-console > THIRD_PARTY_NOTICES
 
 FROM gcr.io/distroless/static:nonroot AS agent
 COPY --from=agent-builder /optipod-agent /optipod-agent
+COPY --from=agent-builder /workspace/LICENSE /workspace/THIRD_PARTY_NOTICES /usr/share/doc/optipod/
 USER 65532:65532
 ENTRYPOINT ["/optipod-agent"]
 
 FROM gcr.io/distroless/static:nonroot AS console
 COPY --from=console-builder /optipod-console /optipod-console
+COPY --from=console-builder /workspace/LICENSE /workspace/THIRD_PARTY_NOTICES /usr/share/doc/optipod/
 USER 65532:65532
 ENTRYPOINT ["/optipod-console"]
