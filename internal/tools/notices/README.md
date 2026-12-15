@@ -5,6 +5,12 @@ The manager, console and standalone agent images each include OptiPod's
 `/usr/share/doc/optipod/`. The generator runs on the build host and reads
 Go build metadata without executing the target binary.
 
+For standalone manager releases, download the matching
+`optipod-<os>-<arch>.NOTICES.txt` alongside each binary. It contains the
+project's `LICENSE` followed by the Go notices for that build. Both files
+are covered by `checksums.txt` and the signed `SHA256SUMS`. The historical
+v1.6.1 recovery workflow keeps its original binary-only artifacts.
+
 To reproduce the notices for an existing binary, run from the same module
 checkout with the same Go toolchain and populated module cache.
 
