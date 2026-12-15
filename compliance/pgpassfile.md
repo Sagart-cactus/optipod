@@ -1,6 +1,6 @@
-# Proposed review of pgpassfile v1.0.0
+# Review of pgpassfile v1.0.0
 
-**Open. No exception has been requested or granted by this document.**
+**Pending review.** [CNCF Foundation request #1628](https://github.com/cncf/foundation/issues/1628) was filed on 15 December 2026. No approval is assumed.
 
 OptiPod uses [pgx v5.13.0](https://github.com/jackc/pgx/blob/v5.13.0/pgconn/config.go)
 for [console persistence](../internal/console/store.go). Its connection
@@ -16,9 +16,9 @@ MIT appears on the CNCF list, but this nonstandard library did not meet
 the separate usage threshold on that date. No applicable blanket decision
 was identified in the review. Recheck before relying on these figures.
 
-## Requested scope if review is still needed
+## Requested scope
 
-Seek a decision covering the unmodified library in the Linux and macOS
+The request covers the unmodified library in the Linux and macOS
 console archives and Linux console images for amd64 and arm64. The
 [updated import review](go-review.md) found the library only in the console
 on all four targets. In v1.6.4 the standalone agent also
@@ -39,11 +39,8 @@ Keep pgx configuration, password-file behavior and database transactions
 unchanged while seeking review. Removing a checksum, excluding a module
 from a report or disabling a connection option does not remove linked code.
 
-If the [policy](https://github.com/cncf/foundation/blob/main/policies-guidance/allowed-third-party-license-policy.md)
-still requires review, confirm the prospective project's route with CNCF
-before an authorized maintainer uses the
-[exception form](https://github.com/cncf/foundation/issues/new?template=license-exception-request.yaml).
-Record the decision and applicable versions here. If denied, evaluate an
-upstream driver change with password-file, TLS, connection pooling,
-migration, onboarding, authentication and persistence regression tests
-before changing the dependency.
+Recheck the [policy](https://github.com/cncf/foundation/blob/main/policies-guidance/allowed-third-party-license-policy.md)
+and repository counts before relying on any decision. Record its scope,
+versions and conditions. If denied, evaluate an upstream driver change with
+password-file, TLS, connection pooling, migration, onboarding, authentication
+and persistence regression tests before changing the dependency.

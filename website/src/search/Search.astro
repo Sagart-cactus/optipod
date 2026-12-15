@@ -1,0 +1,303 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+
+const label = Astro.locals.t('search.label');
+---
+
+<docs-search>
+  <button data-open-modal disabled aria-label={label} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog">
+    <Icon name="magnifier" size="1.25rem" />
+    <span class="sl-hidden md:sl-block">{label}</span>
+    <kbd class="sl-hidden md:sl-block">Ctrl K</kbd>
+  </button>
+  <dialog aria-label={label}>
+    <div class="panel">
+      <div class="bar">
+        <input type="search" aria-label={label} placeholder={label} maxlength="160" autocomplete="off" />
+        <button data-clear hidden>Clear</button>
+        <button data-close-modal>{Astro.locals.t('search.cancelLabel')}</button>
+      </div>
+      <p role="status"></p>
+      <ol></ol>
+    </div>
+  </dialog>
+</docs-search>
+<script>
+  import type { createSearch } from './query';
+
+  class DocsSearch extends HTMLElement {
+    connectedCallback() {
+      const open = this.querySelector<HTMLButtonElement>('[data-open-modal]')!;
+      const dialog = this.querySelector('dialog')!;
+      const input = this.querySelector('input')!;
+      const status = this.querySelector<HTMLElement>('[role=status]')!;
+      const list = this.querySelector('ol')!;
+      let search: ReturnType<typeof createSearch> | undefined;
+      let highlight: typeof import('./query').highlight;
+      let loading = false;
+      const clear = this.querySelector<HTMLButtonElement>('[data-clear]')!;
+      clear.addEventListener('click', () => {
+        input.value = '';
+        input.focus();
+        render();
+      });
+
+      function render() {
+        clear.hidden = !input.value;
+        if (!search) return;
+        list.replaceChildren();
+        const query = input.value.trim();
+        if (!query) {
+          status.textContent = 'Search the documentation';
+          return;
+        }
+        const results = search(query);
+        status.textContent = results.length
+          ? results.length + (results.length === 1 ? ' result' : ' results')
+          : 'No results';
+        for (const { page, terms, hits } of results) {
+          const item = document.createElement('li');
+          const link = document.createElement('a');
+          link.href = page.url;
+          link.append(highlight(page.title, terms));
+          item.append(link);
+          for (const section of hits.slice(0, 3)) {
+            const part = document.createElement('div');
+            if (section.id && section.heading) {
+              const anchor = document.createElement('a');
+              anchor.href = page.url + '#' + encodeURIComponent(section.id);
+              anchor.append(highlight(section.heading, terms));
+              part.append(anchor);
+            }
+            if (section.text) {
+              const snippet = document.createElement('p');
+              snippet.append(highlight(section.text, terms, true));
+              part.append(snippet);
+            }
+            item.append(part);
+          }
+          const more = hits.slice(3).filter((s) => s.id && s.heading);
+          if (more.length) {
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            summary.textContent = more.length + (more.length === 1 ? ' more section' : ' more sections');
+            details.append(summary);
+            details.addEventListener('toggle', () => {
+              if (!details.open || details.childElementCount > 1) return;
+              for (const section of more) {
+                const anchor = document.createElement('a');
+                anchor.href = page.url + '#' + encodeURIComponent(section.id);
+                anchor.textContent = section.heading;
+                details.append(anchor);
+              }
+            });
+            item.append(details);
+          }
+          list.append(item);
+        }
+        list.scrollTop = 0;
+      }
+
+      async function show() {
+        if (!dialog.open) dialog.showModal();
+        document.body.setAttribute('data-search-modal-open', '');
+        input.focus();
+        if (import.meta.env.DEV) {
+          status.textContent =
+            'Search is available in the built site. Run npm run build and npm run preview to test it.';
+          return;
+        }
+        if (search || loading) return;
+        loading = true;
+        status.textContent = 'Loading search…';
+        try {
+          const [module, response] = await Promise.all([
+            import('./query'),
+            fetch(import.meta.env.BASE_URL.replace(/\/$/, '') + '/search.json'),
+          ]);
+          if (!response.ok) throw new Error('Search unavailable');
+          highlight = module.highlight;
+          search = module.createSearch(await response.json());
+          render();
+        } catch {
+          status.textContent = 'Unable to load search. Close and reopen to retry.';
+        } finally {
+          loading = false;
+        }
+      }
+
+      if (/(Mac|iPhone|iPad|iPod)/i.test(navigator.userAgent)) open.querySelector('kbd')!.textContent = '⌘ K';
+      open.disabled = false;
+      open.addEventListener('click', show);
+      input.addEventListener('input', render);
+      this.querySelector('[data-close-modal]')!.addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', (event) => {
+        if (event.target === dialog || (event.target instanceof Element && event.target.closest('a'))) dialog.close();
+      });
+      dialog.addEventListener('close', () => {
+        document.body.removeAttribute('data-search-modal-open');
+        open.focus();
+      });
+      dialog.addEventListener('keydown', (event) => {
+        if (event.isComposing) return;
+        if (event.key === 'Enter' && event.target === input) list.querySelector('a')?.click();
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          const items = [
+            input,
+            ...Array.from(list.querySelectorAll<HTMLElement>('a, summary')).filter((a) => a.getClientRects().length),
+          ];
+          const index = items.indexOf(document.activeElement as HTMLElement);
+          if (index < 0) return;
+          event.preventDefault();
+          items[(index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+        }
+      });
+      window.addEventListener('keydown', (event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          show();
+        }
+      });
+    }
+  }
+  customElements.define('docs-search', DocsSearch);
+</script>
+<style>
+  docs-search {
+    display: contents;
+  }
+  button {
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    color: var(--sl-color-white);
+  }
+  [data-open-modal] {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    height: 2.5rem;
+    font: inherit;
+    font-size: var(--sl-text-sm);
+  }
+  kbd {
+    margin-inline-start: auto;
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--sl-color-gray-6);
+    font-family: inherit;
+  }
+  dialog {
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+    padding: 0;
+    border: 0;
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    max-width: 100%;
+    box-shadow: var(--sl-shadow-lg);
+  }
+  dialog::backdrop {
+    background: var(--sl-color-backdrop-overlay);
+    backdrop-filter: blur(0.25rem);
+  }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    max-height: 100%;
+    padding: 1rem;
+    gap: 0.75rem;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 0.75rem;
+    font: inherit;
+    color: inherit;
+    background: var(--sl-color-gray-6);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+  }
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+  [data-clear],
+  [data-close-modal] {
+    color: var(--sl-color-text-accent);
+    font: inherit;
+  }
+  [role='status'] {
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+  }
+  ol {
+    list-style: none;
+    padding: 0;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+  }
+  ol :global(li) {
+    border-top: 1px solid var(--sl-color-gray-5);
+    padding: 0.75rem 0.25rem;
+  }
+  ol :global(a) {
+    color: var(--sl-color-text-accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  ol :global(a:hover) {
+    text-decoration: underline;
+  }
+  ol :global(div) {
+    font-size: var(--sl-text-sm);
+    padding-inline-start: 0.75rem;
+    margin-top: 0.5rem;
+  }
+  ol :global(details) {
+    margin-top: 0.5rem;
+    font-size: var(--sl-text-sm);
+  }
+  ol :global(summary) {
+    cursor: pointer;
+  }
+  ol :global(details a) {
+    display: block;
+    padding: 0.25rem 0.75rem;
+  }
+  ol :global(mark) {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+  }
+  @media (min-width: 50rem) {
+    [data-open-modal] {
+      width: 100%;
+      max-width: 22rem;
+      border: 1px solid var(--sl-color-gray-5);
+      border-radius: 0.5rem;
+      background: var(--sl-color-black);
+      padding: 0 0.625rem;
+    }
+    [data-open-modal]:hover {
+      border-color: var(--sl-color-gray-2);
+    }
+    dialog {
+      width: min(90%, 40rem);
+      height: max-content;
+      max-height: calc(100% - 8rem);
+      margin: 4rem auto auto;
+      border: 1px solid var(--sl-color-gray-5);
+      border-radius: 0.5rem;
+    }
+    .panel {
+      padding: 1.5rem;
+      max-height: calc(100dvh - 8.2rem);
+    }
+  }
+</style>

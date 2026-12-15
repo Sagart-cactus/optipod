@@ -11,6 +11,7 @@ import icon from 'astro-icon';
 import starlight from '@astrojs/starlight';
 import type { AstroIntegration } from 'astro';
 
+import { docsSearch } from './src/search/build';
 import astrowind from './vendor/integration';
 
 import { readingTimeRemarkPlugin, responsiveTablesRehypePlugin, lazyImagesRehypePlugin } from './src/utils/frontmatter';
@@ -31,7 +32,10 @@ export default defineConfig({
   },
 
   integrations: [
+    docsSearch(),
     starlight({
+      pagefind: false,
+      components: { Search: './src/search/Search.astro' },
       title: 'OptiPod Documentation',
       description: 'Open-source Kubernetes resource optimization operator',
       logo: {

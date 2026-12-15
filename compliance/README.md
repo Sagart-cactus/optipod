@@ -67,7 +67,7 @@ unchanged. Repeat the inventory for each release.
   console, agent and CLI dependency graphs on Linux and macOS.
 - [Review of the v1.6.4 image layers](image-review.md) maps the package
   metadata to files and distinguishes runtime data from build tools.
-- [Website review](web-review.md) covers the Pagefind browser dependency graph,
+- [Website review](web-review.md) covers the MiniSearch implementation, earlier Pagefind releases,
   attribution, public notices and outstanding license questions.
 - The console archive build includes the project license and notices
   generated from each executable. The archive workflow checks all four
@@ -103,8 +103,8 @@ python3 -B compliance/website_review.py website > pages.sha256
 (cd website/dist && shasum -a 256 -c ../../pages.sha256)
 ```
 
-The PR and deployment workflows check the notice files and links, Pagefind
-versions, search assets and English fragments. Pages builds retain the
+The PR and deployment workflows check the notice files and links, native Pagefind
+exclusions, the search index and its section links. Pages builds retain the
 `pages-checksums` artifact outside the site. Check it against the extracted
 Pages artifact from the same run. A matching hash confirms file identity,
 not license approval. The checksum list excludes hidden files, like the

@@ -149,7 +149,20 @@ OptiPod is licensed under the [Apache License 2.0](../LICENSE).
 The website incorporates the AstroWind template by onWidget. Its [MIT license and copyright notice](LICENSE.md) are included in the published site.
 
 Keep [third-party notices](public/third-party-notices.txt) in sync with the published assets.
-When updating search, check both `pagefind` and `@pagefind/default-ui`. The
-[browser Cargo lockfile](https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_web/Cargo.lock)
-tracks the Rust components compiled into the search WebAssembly. Check the
-matching upstream tag and bundled UI notices when updating these packages.
+
+## Documentation search
+
+Use npm for the website. Run `npm ci`, `npm run build`, `npm run test:search`
+and `npm run preview` in this directory. The development server shows a
+preview reminder because the index is built from the final HTML.
+
+[MiniSearch](https://github.com/lucaong/minisearch) runs in the browser.
+The search dialog loads `search.json` from the site on first use. Queries
+stay in the browser. The index includes public documentation and the rendered
+README. Check keyboard navigation, section links, mobile layout and the no-results
+state when changing search or the docs theme.
+
+Starlight imports Pagefind even when indexing is off. The npm override resolves
+that import to [a local guard](vendor/disabled-pagefind/index.js) and avoids
+downloading native Pagefind binaries. Keep `pagefind: false` and the Search
+override together. Recheck this integration when upgrading Starlight.
