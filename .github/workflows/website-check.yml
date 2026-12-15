@@ -1,0 +1,54 @@
+name: Website checks
+
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - '.github/workflows/website-check.yml'
+      - '.github/workflows/static.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Website build and search
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 20
+          package-manager-cache: false
+
+      - run: npm ci
+      - run: npm run build
+
+      - name: Check published notices
+        run: |
+          test -s dist/index.html
+          test -s dist/astrowind-license.txt
+          cmp LICENSE.md dist/astrowind-license.txt
+          grep -Fq '/optipod/astrowind-license.txt' dist/terms/index.html
+          test -s dist/third-party-notices.txt
+          cmp public/third-party-notices.txt dist/third-party-notices.txt
+          grep -Fq '/optipod/third-party-notices.txt' dist/terms/index.html
+
+      - name: Check Pagefind search output
+        run: |
+          test -s dist/pagefind/pagefind.js
+          test -s dist/pagefind/pagefind-worker.js
+          test -s dist/pagefind/wasm.en.pagefind
+          version=$(jq -er '.packages["node_modules/pagefind"].version' package-lock.json)
+          jq -e --arg version "$version" '
+            .version == $version and (.version | split(".") | map(tonumber)) >= [1,6,0]
+            and (.languages.en.page_count | type == "number" and . > 0)
+          ' dist/pagefind/pagefind-entry.json
+          test -n "$(find dist/pagefind/index -name '*.pf_index' -size +0c -print -quit)"

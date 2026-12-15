@@ -67,6 +67,8 @@ unchanged. Repeat the inventory for each release.
   console, agent and CLI dependency graphs on Linux and macOS.
 - [Review of the v1.6.4 image layers](image-review.md) maps the package
   metadata to files and distinguishes runtime data from build tools.
+- [Website review](web-review.md) covers the Pagefind browser dependency graph,
+  attribution, public notices and outstanding license questions.
 - The console archive build includes the project license and notices
   generated from each executable. The archive workflow checks all four
   target platforms before uploading the artifacts.
