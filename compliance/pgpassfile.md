@@ -18,8 +18,10 @@ was identified in the review. Recheck before relying on these figures.
 
 ## Requested scope if review is still needed
 
-Seek a decision covering the unmodified library in the console binary
-and its multi-architecture images. In v1.6.4 the standalone agent also
+Seek a decision covering the unmodified library in the Linux and macOS
+console archives and Linux console images for amd64 and arm64. The
+[updated import review](go-review.md) found the library only in the console
+on all four targets. In v1.6.4 the standalone agent also
 imported it via server types. Confirm the next agent release drops that
 dependency before limiting the request to the console. Neither the
 controller nor optipodctl required it in the baseline Linux import graph.
