@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'website/**'
+      - 'compliance/website_review.py'
+      - 'compliance/test_website_review.py'
       - '.github/workflows/website-check.yml'
       - '.github/workflows/static.yml'
 
@@ -31,24 +33,6 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-      - name: Check published notices
-        run: |
-          test -s dist/index.html
-          test -s dist/astrowind-license.txt
-          cmp LICENSE.md dist/astrowind-license.txt
-          grep -Fq '/optipod/astrowind-license.txt' dist/terms/index.html
-          test -s dist/third-party-notices.txt
-          cmp public/third-party-notices.txt dist/third-party-notices.txt
-          grep -Fq '/optipod/third-party-notices.txt' dist/terms/index.html
-
-      - name: Check Pagefind search output
-        run: |
-          test -s dist/pagefind/pagefind.js
-          test -s dist/pagefind/pagefind-worker.js
-          test -s dist/pagefind/wasm.en.pagefind
-          version=$(jq -er '.packages["node_modules/pagefind"].version' package-lock.json)
-          jq -e --arg version "$version" '
-            .version == $version and (.version | split(".") | map(tonumber)) >= [1,6,0]
-            and (.languages.en.page_count | type == "number" and . > 0)
-          ' dist/pagefind/pagefind-entry.json
-          test -n "$(find dist/pagefind/index -name '*.pf_index' -size +0c -print -quit)"
+      - name: Verify notices and search, then record Pages checksums
+        working-directory: .
+        run: python3 -B compliance/website_review.py website > "$RUNNER_TEMP/pages.sha256"
