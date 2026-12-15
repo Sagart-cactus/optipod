@@ -322,7 +322,8 @@ OptiPod has core functionality implemented and tested, and is in active developm
 ## Contributing & governance
 
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Governance: [GOVERNANCE.md](GOVERNANCE.md)
+- [Maintainers](MAINTAINERS.md) and [governance](GOVERNANCE.md)
+- [Report a vulnerability privately](SECURITY.md)
 - Code of Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ### Quick Start for contributors
