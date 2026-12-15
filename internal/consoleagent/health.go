@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/optipod/optipod/internal/console"
+	"github.com/optipod/optipod/internal/consoleprotocol"
 )
 
 func (q *Queue) Bytes() (int64, error) {
@@ -29,7 +29,7 @@ func (q *Queue) Bytes() (int64, error) {
 	return size, nil
 }
 
-func (u *Uploader) Heartbeat(ctx context.Context, health console.AgentHealth) error {
+func (u *Uploader) Heartbeat(ctx context.Context, health consoleprotocol.AgentHealth) error {
 	if err := u.validateURL(); err != nil {
 		return err
 	}

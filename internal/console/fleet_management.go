@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/optipod/optipod/internal/consoleprotocol"
 )
 
 type EnvironmentTemplate struct {
@@ -15,7 +17,7 @@ type EnvironmentTemplate struct {
 }
 
 func (s *Store) SaveTemplate(ctx context.Context, actor string, template EnvironmentTemplate) error {
-	if !identifier.MatchString(template.Name) || len(template.Name) > 63 {
+	if !consoleprotocol.ValidIdentifier(template.Name) || len(template.Name) > 63 {
 		return ErrInvalid
 	}
 	r := template.Registration
