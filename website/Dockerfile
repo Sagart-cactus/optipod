@@ -3,6 +3,7 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package*.json ./
+COPY vendor/disabled-pagefind ./vendor/disabled-pagefind
 RUN npm install
 
 FROM base AS build

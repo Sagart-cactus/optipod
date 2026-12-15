@@ -2,7 +2,7 @@
 
 **Reviewed 2026-12-15.** This assessment covers [OptiPod's integration tree](https://github.com/Sagart-cactus/optipod/tree/22084289ce120915793a92ff0cd6040ff4920e21),
 based on v1.6.4, including [agent protocol separation](https://github.com/Sagart-cactus/optipod/pull/111).
-It records evidence for review. No exception was requested or granted here.
+The [pgpassfile request](https://github.com/cncf/foundation/issues/1628) is pending review.
 
 ## Keep PostgreSQL behavior intact
 
@@ -23,11 +23,10 @@ satisfy the GitHub test. The [CNCF decision register](https://exceptions.cncf.io
 and a public foundation issue search yielded no matching decision.
 
 Keep pgx, password-file support, pooling and TLS unchanged. Retain the MIT
-notice in both console images and downloadable console archives. Recheck
-the counts before filing. If still below threshold, confirm the
-prospective-project route and seek a [scoped CNCF decision](https://contribute.cncf.io/resources/how-to/submit-license-exception-request/)
-for the unmodified library linked into Linux and macOS console binaries
-and Linux images on amd64 and arm64. Verify the next agent binaries and
+notice in both console images and downloadable console archives.
+Follow the [scoped request](pgpassfile.md) for the unmodified library in
+Linux and macOS console binaries and Linux images on amd64 and arm64.
+Verify the next agent binaries and
 SBOMs before excluding them from scope. The v1.6.4 agent still included it.
 
 ## Other dispositions

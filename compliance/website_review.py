@@ -6,16 +6,138 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+from urllib.parse import unquote
 
 
-class Links(HTMLParser):
+class Page(HTMLParser):
     def __init__(self):
         super().__init__()
         self.hrefs = set()
+        self.ids = set()
+        self.has_title = False
+        self.redirect = False
+        self.in_script = False
 
     def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
         if tag == "a":
-            self.hrefs.add(dict(attrs).get("href"))
+            self.hrefs.add(attrs.get("href"))
+        if tag == "script":
+            self.in_script = True
+        if tag == "h1":
+            self.has_title = True
+        if tag in ("h2", "h3", "h4", "h5", "h6") and attrs.get("id"):
+            self.ids.add(attrs["id"])
+        if tag == "meta" and (attrs.get("http-equiv") or "").lower() == "refresh":
+            self.redirect = bool(re.match(r"\s*0\s*;\s*url\s*=\s*\S+", attrs.get("content") or "", re.I))
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.in_script = False
+
+    def handle_data(self, data):
+        if self.in_script and "minicbor" in data.lower():
+            raise ValueError("Unexpected minicbor in inline script")
+
+
+def document_routes(dist):
+    pages = {}
+    docs = dist / "docs"
+    files = list(docs.rglob("index.html"))
+    readme = dist / "readme/index.html"
+    if readme.exists():
+        files.append(readme)
+    for path in files:
+        page = Page()
+        page.feed(path.read_text(encoding="utf-8"))
+        page.close()
+        if path == docs / "index.html" and page.redirect:
+            continue
+        if not page.has_title:
+            raise ValueError(f"Missing document heading in {path}")
+        pages[f"/optipod/{path.parent.relative_to(dist).as_posix()}/"] = page.ids
+    if not any(url.startswith("/optipod/docs/") for url in pages):
+        raise ValueError("No documentation pages found")
+    return pages
+
+
+def verify_search(records, routes):
+    if not isinstance(records, list) or not records:
+        raise ValueError("Expected a nonempty search.json array")
+    indexed = set()
+    for record in records:
+        if not isinstance(record, dict) or set(record) != {"url", "title", "sections"}:
+            raise ValueError("Malformed search document")
+        url, title, sections = record["url"], record["title"], record["sections"]
+        if not isinstance(url, str) or url not in routes or url in indexed:
+            raise ValueError(f"Unexpected or duplicate search URL: {url!r}")
+        indexed.add(url)
+        if not isinstance(title, str) or not title.strip() or not isinstance(sections, list) or not sections:
+            raise ValueError(f"Missing search title or sections for {url}")
+        seen = set()
+        for section in sections:
+            if (not isinstance(section, dict) or set(section) != {"id", "heading", "text"}
+                    or not all(isinstance(value, str) for value in section.values())):
+                raise ValueError(f"Malformed search section for {url}")
+            anchor = section["id"]
+            heading = section["heading"].strip()
+            if anchor in seen or (anchor and (anchor not in routes[url] or not heading)):
+                raise ValueError(f"Invalid or duplicate section anchor for {url}: {anchor!r}")
+            if not anchor and (section["heading"] or not section["text"].strip()):
+                raise ValueError(f"Malformed search introduction for {url}")
+            seen.add(anchor)
+    missing = routes.keys() - indexed
+    if missing:
+        raise ValueError(f"Missing search URLs: {sorted(missing)}")
+
+
+def check_assets(dist):
+    for path in dist.rglob("*"):
+        name = path.name.lower()
+        if (name == "pagefind" or ".wasm." in name or name.startswith(("pagefind.", "pagefind-"))
+                or name.endswith((".pagefind", ".pf_meta", ".pf_index", ".pf_fragment", ".wasm"))):
+            raise ValueError(f"Unexpected Pagefind or WASM asset: {path}")
+        if not path.is_file():
+            continue
+        content = path.read_bytes()
+        if b"\x00asm" in content:
+            raise ValueError(f"Unexpected WASM bytes in {path}")
+        if name.endswith((".js", ".cjs", ".mjs")) and b"minicbor" in content.lower():
+            raise ValueError(f"Unexpected minicbor in {path}")
+        if name.endswith(".html") and b"minicbor" in content.lower():
+            page = Page()
+            page.feed(content.decode("utf-8"))
+            page.close()
+
+
+def verify_pagefind_guard(website, packages):
+    target = "vendor/disabled-pagefind"
+    manifest = json.loads((website / "package.json").read_bytes())
+    if manifest.get("overrides", {}).get("pagefind") != "$pagefind":
+        raise ValueError("Missing Pagefind override in package.json")
+    for root in (manifest, packages.get("", {})):
+        if root.get("dependencies", {}).get("pagefind") != f"file:{target}":
+            raise ValueError("Expected the local Pagefind dependency in package.json and npm lock")
+
+    link = packages.get("node_modules/pagefind", {})
+    if link.get("link") is not True or link.get("resolved") != target:
+        raise ValueError("Expected the local Pagefind link in the npm lock")
+    guard = json.loads((website / target / "package.json").read_bytes())
+    for package in (guard, packages.get(target, {})):
+        if package.get("name") != "@optipod/disabled-pagefind" or package.get("version") != "1.0.0":
+            raise ValueError("Unexpected local Pagefind guard name or version")
+
+    # Include nested installs and npm aliases. Starlight still pulls in its JS-only UI.
+    for path, package in packages.items():
+        if path == "node_modules/pagefind":
+            continue
+        names = [path.rsplit("node_modules/", 1)[-1], package.get("name", "")]
+        source = re.search(r"/(pagefind|@pagefind/[^/]+)/-/", unquote(package.get("resolved", "")))
+        if source:
+            names.append(source[1])
+        for name in names:
+            if name == "pagefind" or (name.startswith("@pagefind/") and name != "@pagefind/default-ui"):
+                raise ValueError(f"Unexpected native Pagefind dependency in the npm lock: {path}")
 
 
 def verify(website):
@@ -30,7 +152,7 @@ def verify(website):
         return path
 
     required("index.html")
-    links = Links()
+    links = Page()
     links.feed(required("terms/index.html").read_text(encoding="utf-8"))
     for name, source in (("astrowind-license.txt", "LICENSE.md"),
                          ("third-party-notices.txt", "public/third-party-notices.txt")):
@@ -39,33 +161,19 @@ def verify(website):
         if f"/optipod/{name}" not in links.hrefs:
             raise ValueError(f"Terms must link to {name}")
 
-    packages = json.loads((website / "package-lock.json").read_bytes())["packages"]
-    version = packages["node_modules/pagefind"]["version"]
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version) or tuple(map(int, version.split("."))) < (1, 6, 0):
-        raise ValueError("Review the browser dependency graph before changing the Pagefind version floor")
-    entry = json.loads(required("pagefind/pagefind-entry.json").read_bytes())
-    if entry["version"] != version:
-        raise ValueError("Generated Pagefind version differs from the npm lock")
-    notices = (dist / "third-party-notices.txt").read_text(encoding="utf-8")
-    for label, package in (("Pagefind", "pagefind"), ("@pagefind/default-ui", "@pagefind/default-ui")):
-        expected = f"{label} {packages['node_modules/' + package]['version']}"
-        if not re.search(r"(?<![\w@/-])" + re.escape(expected) + r"(?![\w.+-])", notices):
-            raise ValueError(f"Check third-party notices for {expected}")
+    lock = json.loads((website / "package-lock.json").read_bytes())
+    notices = (dist / "third-party-notices.txt").read_text(encoding="utf-8").splitlines()
+    for name, version in (("MiniSearch", "7.2.0"), ("stemmer", "2.0.1")):
+        key = "node_modules/" + name.lower()
+        package = lock.get("packages", {}).get(key)
+        if not isinstance(package, dict) or package.get("version") != version:
+            raise ValueError(f"Expected {name} {version} in the npm lock")
+        if f"{name} {version} (MIT)" not in notices:
+            raise ValueError(f"Check third-party notices for {name} {version} (MIT)")
 
-    english = entry["languages"]["en"]
-    if type(english["page_count"]) is not int or english["page_count"] <= 0:
-        raise ValueError("Expected a non-empty English search index")
-    if not re.fullmatch(r"en_[a-zA-Z0-9_-]+", english["hash"]):
-        raise ValueError("Invalid English search metadata identifier")
-    required(f"pagefind/pagefind.{english['hash']}.pf_meta")
-    for asset in ("pagefind.js", "pagefind-worker.js", "wasm.en.pagefind", "wasm.unknown.pagefind"):
-        required("pagefind/" + asset)
-    indexes = list((dist / "pagefind/index").glob("en_*.pf_index"))
-    fragments = list((dist / "pagefind/fragment").glob("en_*.pf_fragment"))
-    if not indexes or len(fragments) != english["page_count"]:
-        raise ValueError("Expected English indexes and one fragment per indexed page")
-    for path in indexes + fragments:
-        required(path.relative_to(dist))
+    verify_pagefind_guard(website, lock["packages"])
+    check_assets(dist)
+    verify_search(json.loads(required("search.json").read_text(encoding="utf-8")), document_routes(dist))
 
 
 def manifest(dist):

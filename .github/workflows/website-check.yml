@@ -32,6 +32,7 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      - run: npm run test:search
 
       - name: Verify notices and search, then record Pages checksums
         working-directory: .

@@ -1,62 +1,64 @@
 {
-  "website/package-lock.json @pagefind/darwin-arm64@1.6.0 5cde5f258756944fc8ed3244a1606fa6403931bb2ccc86667ae398c08b4b81de": {
-    "license": "MIT",
-    "scope": "Optional native indexer for darwin-arm64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/darwin-arm64/-/darwin-arm64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
-  "website/package-lock.json @pagefind/darwin-x64@1.6.0 372ed9110fc2d060e85fa77706a04fb6b0a57221daaf3aa9dfda0e2a265feb67": {
-    "license": "MIT",
-    "scope": "Optional native indexer for darwin-x64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/darwin-x64/-/darwin-x64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
   "website/package-lock.json @pagefind/default-ui@1.6.0 f48736f4aa1b108fca2d3507c43c633927408899b668b1d9cd37c3d8e4b3b747": {
     "license": "MIT",
-    "scope": "Browser search UI imported by Starlight, distributed as JavaScript and CSS.",
+    "scope": "Unused Starlight dependency. JavaScript and CSS for the earlier search interface. The custom Search component does not import it.",
     "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/default-ui/-/default-ui-1.6.0.tgz. See https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_ui/default/package-lock.json.",
-    "disposition": "Include Pagefind and bundled UI notices in website/public/third-party-notices.txt."
-  },
-  "website/package-lock.json @pagefind/freebsd-x64@1.6.0 c84e96abd094f1e8767651c8b4268647765536fc417a15f58cf013941f2462c7": {
-    "license": "MIT",
-    "scope": "Optional native indexer for freebsd-x64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/freebsd-x64/-/freebsd-x64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
-  "website/package-lock.json @pagefind/linux-arm64@1.6.0 115c7637d77fdfd68600307886a860733fe9e0111b36f4adf65b57e105304915": {
-    "license": "MIT",
-    "scope": "Optional native indexer for linux-arm64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/linux-arm64/-/linux-arm64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
-  "website/package-lock.json @pagefind/linux-x64@1.6.0 8692191341be9d4fb0fd02bb601a3f2216c9590a6e141eecaf2338140adeefb8": {
-    "license": "MIT",
-    "scope": "Optional native indexer for linux-x64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/linux-x64/-/linux-x64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
-  "website/package-lock.json @pagefind/windows-arm64@1.6.0 b4b3b1baa6ec55b7671a55eaf8de0471e43b4a9be8211d1217f970277fa84a35": {
-    "license": "MIT",
-    "scope": "Optional native indexer for windows-arm64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/windows-arm64/-/windows-arm64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
-  "website/package-lock.json @pagefind/windows-x64@1.6.0 023b1fd2a3cf417c70d238a82f08b8b43a2b7cf025923702dd0fb000c37cb33f": {
-    "license": "MIT",
-    "scope": "Optional native indexer for windows-x64. Only output assets are deployed to Pages.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/@pagefind/windows-x64/-/windows-x64-1.6.0.tgz",
-    "disposition": "Retain upstream tool notices. Review the emitted browser assets separately under the pagefind entry."
-  },
-  "website/package-lock.json pagefind@1.6.0 d582cde5170a7ae167d6b51cba64cd4e04ca3b54e43f9cfad055f99e30119a25": {
-    "license": "MIT",
-    "scope": "Static site indexer. Generated search JavaScript, UI, CSS and WebAssembly are distributed with the site.",
-    "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/pagefind/-/pagefind-1.6.0.tgz. Browser dependencies at https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_web/Cargo.lock. https://github.com/Pagefind/pagefind/pull/1392 replaces the GPL parser with MIT-licensed hifijson 0.5.0.",
-    "disposition": "Include website/public/third-party-notices.txt. The MIT signal applies to Pagefind itself. Both browser WebAssembly files include minicbor 2.3.1 under BlueOak-1.0.0. Retain its terms and seek CNCF review or replace this dependency. No exception is assumed."
+    "disposition": "Retain notices for earlier builds. Verify the Pages artifact remains free of Pagefind executables."
   },
   "charts/optipod-console/charts/postgresql-0.1.0.tgz f085e959c1f27fb98693126261b9d457ea86fba60a4dd33d35720501bf610c1c": {
     "license": "Apache-2.0",
     "scope": "OptiPod's local evaluation chart distributed inside the console chart. PostgreSQL runs from a separately pulled image.",
     "evidence": "2026-12-15. Repackaged charts/optipod-postgresql with Helm. The included LICENSE matches the repository root. Chart.yaml adds source and maintainer metadata. The template and values match the previous package byte for byte. All four files match the console bundle from https://github.com/Sagart-cactus/optipod/actions/runs/49459184324.",
     "disposition": "Keep the chart license in the archive. Track the referenced PostgreSQL image separately."
+  },
+  "website/package-lock.json minisearch@7.2.0 33766f3735da2848d7b75486aec2dc6140cd1eb88a45a9721bcfa7fdabcf70af": {
+    "license": "MIT",
+    "scope": "Browser search library with no runtime dependencies. Keep the MIT license in website/public/third-party-notices.txt.",
+    "evidence": "2026-12-15. https://github.com/lucaong/minisearch created 2018-09-17, 6232 stars and 183 forks. Unmodified npm archive https://registry.npmjs.org/minisearch/-/minisearch-7.2.0.tgz retrieved at install time. Verified package license and npm lock integrity."
+  },
+  "website/package-lock.json pagefind@None 422af229fc70a5ffa1579bc353e494fcd055e68616d213dac048ae3ba5724d74": {
+    "license": "Apache-2.0",
+    "scope": "Local OptiPod build guard. Starlight imports pagefind even with pagefind disabled. The local npm override prevents installation of all seven platform-specific native packages.",
+    "evidence": "2026-12-15. website/vendor/disabled-pagefind/index.js and package.json contain only OptiPod code. The root LICENSE applies. The npm link points at that directory. No upstream Pagefind source is included in the guard."
+  },
+  "website/package-lock.json parse5@7.1.2 827e3f61b2c89cfeb7a075bcf7356af72f93d2c5f0664ab0a5a4a9ea9f36fa5b": {
+    "license": "MIT",
+    "scope": "Existing parser pinned directly for build-time extraction of documentation text and heading anchors. No browser import.",
+    "evidence": "2026-12-15. https://github.com/inikulin/parse5 created 2013-03-18, 3948 stars and 283 forks. Unmodified npm archive https://registry.npmjs.org/parse5/-/parse5-7.1.2.tgz retrieved at install time. Verified package license and npm lock integrity."
+  },
+  "website/package-lock.json stemmer@2.0.1 a3950a8d861cf4967d930e648a3e3e8488ba6e8a4d6d78903e3ffc6286512411": {
+    "license": "MIT",
+    "scope": "Browser English word stemming with no runtime dependencies. Keep the MIT license in website/public/third-party-notices.txt.",
+    "evidence": "2026-12-15. https://github.com/words/stemmer created 2014-06-13, 137 stars and 8 forks. Unmodified npm archive https://registry.npmjs.org/stemmer/-/stemmer-2.0.1.tgz retrieved at install time. Verified package license and npm lock integrity."
+  },
+  "website/package-lock.json vendor/disabled-pagefind@1.0.0 ecf8633fe695c6c1fc13e0faa1b5b9058404b27de54cc0c1d7417d780b087cd3": {
+    "license": "Apache-2.0",
+    "scope": "Local OptiPod build guard. Starlight imports pagefind even with pagefind disabled. The local npm override prevents installation of all seven platform-specific native packages.",
+    "evidence": "2026-12-15. website/vendor/disabled-pagefind/index.js and package.json contain only OptiPod code. The root LICENSE applies. The npm link points at that directory. No upstream Pagefind source is included in the guard."
+  },
+  "website/package.json dependencies minisearch \"7.2.0\"": {
+    "license": "MIT",
+    "scope": "Browser search library with no runtime dependencies. Keep the MIT license in website/public/third-party-notices.txt.",
+    "evidence": "2026-12-15. https://github.com/lucaong/minisearch created 2018-09-17, 6232 stars and 183 forks. Unmodified npm archive https://registry.npmjs.org/minisearch/-/minisearch-7.2.0.tgz retrieved at install time. Verified package license and npm lock integrity."
+  },
+  "website/package.json dependencies pagefind \"file:vendor/disabled-pagefind\"": {
+    "license": "Apache-2.0",
+    "scope": "Local OptiPod build guard. Starlight imports pagefind even with pagefind disabled. The local npm override prevents installation of all seven platform-specific native packages.",
+    "evidence": "2026-12-15. website/vendor/disabled-pagefind/index.js and package.json contain only OptiPod code. The root LICENSE applies. The npm link points at that directory. No upstream Pagefind source is included in the guard."
+  },
+  "website/package.json dependencies parse5 \"7.1.2\"": {
+    "license": "MIT",
+    "scope": "Existing parser pinned directly for build-time extraction of documentation text and heading anchors. No browser import.",
+    "evidence": "2026-12-15. https://github.com/inikulin/parse5 created 2013-03-18, 3948 stars and 283 forks. Unmodified npm archive https://registry.npmjs.org/parse5/-/parse5-7.1.2.tgz retrieved at install time. Verified package license and npm lock integrity."
+  },
+  "website/package.json dependencies stemmer \"2.0.1\"": {
+    "license": "MIT",
+    "scope": "Browser English word stemming with no runtime dependencies. Keep the MIT license in website/public/third-party-notices.txt.",
+    "evidence": "2026-12-15. https://github.com/words/stemmer created 2014-06-13, 137 stars and 8 forks. Unmodified npm archive https://registry.npmjs.org/stemmer/-/stemmer-2.0.1.tgz retrieved at install time. Verified package license and npm lock integrity."
+  },
+  "website/package.json overrides pagefind \"$pagefind\"": {
+    "license": "Apache-2.0",
+    "scope": "Local OptiPod build guard. Starlight imports pagefind even with pagefind disabled. The local npm override prevents installation of all seven platform-specific native packages.",
+    "evidence": "2026-12-15. website/vendor/disabled-pagefind/index.js and package.json contain only OptiPod code. The root LICENSE applies. The npm link points at that directory. No upstream Pagefind source is included in the guard."
   }
 }
