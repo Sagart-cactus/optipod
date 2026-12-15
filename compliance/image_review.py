@@ -11,7 +11,11 @@ Verify digests, source availability, notices and non-Debian content separately.
 import argparse
 import json
 from pathlib import Path
+import re
 from urllib.parse import parse_qs, unquote
+
+
+COMPONENTS = {"": "manager", "agent-": "optipod-agent", "console-": "optipod-console"}
 
 
 # All six v1.6.4 SPDX documents had these exact declarations. The scanners
@@ -27,19 +31,28 @@ REVIEWED = {
 
 
 def review(document, binary, arch):
-    if document["SPDXID"] != "SPDXRef-DOCUMENT" or not document["spdxVersion"].startswith("SPDX-2."):
-        raise ValueError("expected an SPDX 2.x document")
-    if not any(f["fileName"].lstrip("/") == binary for f in document["files"]):
-        yield f"missing expected application file /{binary}"
+    if document["SPDXID"] != "SPDXRef-DOCUMENT" or document["spdxVersion"] != "SPDX-2.3":
+        raise ValueError("expected the reviewed SPDX 2.3 format")
+    applications = [f for f in document["files"] if f["fileName"].lstrip("/") in COMPONENTS.values()]
+    if len(applications) != 1 or applications[0]["fileName"].lstrip("/") != binary:
+        yield f"expected exactly one OptiPod application file /{binary}"
+    else:
+        application = applications[0]
+        if set(application.get("fileTypes", [])) != {"APPLICATION", "BINARY"}:
+            yield f"/{binary} missing or inconsistent binary file types"
+        digests = [c.get("checksumValue", "") for c in application.get("checksums", [])
+                   if c["algorithm"] == "SHA256"]
+        if len(digests) != 1 or not re.fullmatch(r"[0-9A-Fa-f]{64}", digests[0]):
+            yield f"/{binary} expected one SHA256 checksum"
 
     seen = set()
     for package in document["packages"]:
         name = package["name"]
         urls = [ref["referenceLocator"] for ref in package.get("externalRefs", [])
-                if ref["referenceType"] == "purl" and ref["referenceLocator"].startswith("pkg:deb/")]
+                if ref["referenceType"].lower() == "purl" and ref["referenceLocator"].lower().startswith("pkg:deb/")]
         # Keep reporting Debian packages if a scanner drops their package URLs.
-        if not (urls or package.get("SPDXID", "").startswith("SPDXRef-Package-deb-")
-                or "DPKG DB" in package.get("sourceInfo", "")):
+        if not (urls or package.get("SPDXID", "").lower().startswith(("spdxref-package-deb-", "spdxref-package-dpkg-"))
+                or re.search(r"\bdpkg\b", package.get("sourceInfo", ""), re.IGNORECASE)):
             continue
         if name in seen:
             yield f"duplicate Debian package {name}"
@@ -58,8 +71,16 @@ def review(document, binary, arch):
             continue
         identity, _, query = urls[0].partition("?")
         expected_arch = arch if name == "base-files" else "all"
+        expected = {"arch": [expected_arch], "distro": ["debian-13.8"]}
+        if name == "tzdata-legacy":
+            expected["upstream"] = ["tzdata"]
+        try:
+            qualifiers = parse_qs(query, keep_blank_values=True, strict_parsing=True)
+        except ValueError:
+            yield f"{name} invalid package URL qualifiers: {urls[0]}"
+            continue
         if (unquote(identity) != f"pkg:deb/debian/{name}@{package.get('versionInfo')}"
-                or parse_qs(query).get("arch") != [expected_arch]):
+                or qualifiers != expected):
             yield f"{name} inconsistent package URL for {expected_arch}: {urls[0]}"
 
     for name in sorted(REVIEWED.keys() - seen):
@@ -68,8 +89,7 @@ def review(document, binary, arch):
 
 def audit(directory):
     for arch in ("amd64", "arm64"):
-        for prefix, binary in (("", "manager"), ("agent-", "optipod-agent"),
-                               ("console-", "optipod-console")):
+        for prefix, binary in COMPONENTS.items():
             file = directory / f"sbom-{prefix}{arch}.json"
             try:
                 document = json.loads(file.read_bytes())
