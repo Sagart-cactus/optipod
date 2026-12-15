@@ -573,11 +573,10 @@ kubectl patch deployment optipod-controller -n optipod-system \
   --patch '{"spec":{"template":{"spec":{"containers":[{"name":"controller","resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"100m","memory":"128Mi"}}}]}}}}'
 ```
 
-**Fix RBAC:**
-```bash
-# Reinstall RBAC
-kubectl apply -f https://raw.githubusercontent.com/optipod/optipod/main/config/rbac/
-```
+**Fix RBAC**
+
+Compare the installed roles and bindings with the [RBAC manifests](https://github.com/Sagart-cactus/optipod/tree/main/config/rbac)
+for your release. Restore missing permissions through the same Helm release or deployment tool that installed OptiPod.
 
 ### Issue 8: High Controller CPU/Memory Usage
 
@@ -744,10 +743,11 @@ kubectl top pods -A
 
 If you're still experiencing issues:
 
-1. **Check GitHub Issues**: [github.com/optipod/optipod/issues](https://github.com/optipod/optipod/issues)
-2. **Review Documentation**: [optipod.io/docs](https://optipod.io/docs)
-3. **Join Community**: Slack/Discord links in README
-4. **File a Bug Report**: Include:
+1. Search [GitHub Issues](https://github.com/Sagart-cactus/optipod/issues) for similar reports.
+2. Review the [documentation](https://sagart-cactus.github.io/optipod/docs/).
+3. Ask questions in [GitHub Discussions](https://github.com/Sagart-cactus/optipod/discussions).
+4. For a reproducible bug, follow the [contributing guide](https://github.com/Sagart-cactus/optipod/blob/main/CONTRIBUTING.md).
+   Remove secrets and identifying data before sharing the following details.
    - OptiPod version
    - Kubernetes version
    - Policy configuration

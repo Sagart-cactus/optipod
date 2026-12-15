@@ -77,10 +77,9 @@ EOF
 
 2. Generate HTML recommendation report:
 
-   curl -sL https://raw.githubusercontent.com/optipod/optipod/main/scripts/optipod-recommendation-report.sh | bash -s -- --output html --file report.html
-   open report.html
+   Follow the instructions at {{ .Chart.Home }}/blob/main/docs/IMPACT_REPORT.md
 
-📚 Documentation: https://optipod.io/docs
+📚 Documentation: https://sagart-cactus.github.io/optipod/docs/
 
 🔍 Troubleshooting:
 

@@ -317,7 +317,7 @@ OptiPod has core functionality implemented and tested, and is in active developm
   - [Webhook Troubleshooting](docs/WEBHOOK_TROUBLESHOOTING.md)
   - [Webhook Examples](docs/WEBHOOK_EXAMPLES.md)
 
-- Docs: `docs/` (source) and `website/docs/` (rendered site)
+- [Documentation source](docs/) and [published guides](https://sagart-cactus.github.io/optipod/docs/)
 - Roadmap: [ROADMAP.md](ROADMAP.md)
 
 ## Contributing & governance
