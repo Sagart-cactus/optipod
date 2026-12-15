@@ -325,7 +325,8 @@ OptiPod has core functionality implemented and tested, and is in active developm
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
 - [Maintainers](MAINTAINERS.md) and [governance](GOVERNANCE.md)
 - [Report a vulnerability privately](SECURITY.md)
-- Code of Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- [CNCF Code of Conduct and OptiPod reporting instructions](CODE_OF_CONDUCT.md)
+- [Dependency license review and release notices](compliance/README.md)
 
 ### Quick Start for contributors
 

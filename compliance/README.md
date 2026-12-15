@@ -61,6 +61,30 @@ reachability, source headers, generated assets, image layers, workflow
 tools and external downloads need separate review even if manifests are
 unchanged. Repeat the inventory for each release.
 
+## Release evidence
+
+- [Go imports and license review](go-review.md) describes the controller,
+  console, agent and CLI dependency graphs on Linux and macOS.
+- [Review of the v1.6.4 image layers](image-review.md) maps the package
+  metadata to files and distinguishes runtime data from build tools.
+- The console archive build includes the project license and notices
+  generated from each executable. The archive workflow checks all four
+  target platforms before uploading the artifacts.
+
+To compare a new image inventory against the reviewed Debian records, place
+the six extracted SPDX documents in one directory and run the offline check.
+
+```sh
+python3 -B compliance/image_review.py artifacts/sbom
+```
+
+Use `sbom-amd64.json` and `sbom-arm64.json` for the controller. For the
+other four files add the component before the architecture, for example
+`sbom-console-arm64.json` or `sbom-agent-amd64.json`. A difference requires
+manual review. An exact match still requires verifying the image digests,
+notices and availability of corresponding source. The command never contacts
+a registry or changes a release.
+
 ## Baseline and open work
 
 [The historical inventory](v1.6.4-inventory.csv) records 1,813 observations
