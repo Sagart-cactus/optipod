@@ -34,6 +34,15 @@ class DependencyReview(unittest.TestCase):
             self.assertFalse(list(issues({}, current, {"foo": evidence})))
         self.assertTrue(list(issues({}, {"foo": "MIT"}, {})))
 
+    def test_lock_required_and_nested_manifests(self):
+        with self.assertRaisesRegex(ValueError, "Missing npm lock"):
+            inventory({"nested/package.json": b"{}"})
+        current = inventory({"nested/package.json": b"{}",
+                             "nested/npm-shrinkwrap.json": b"{}",
+                             "nested/go.mod": b"module example.com/x",
+                             "go.work": b"go 1.26.0"})
+        self.assertEqual(len(list(issues({}, current, {}))), 3)
+
     def test_chart_metadata_and_sources(self):
         def chart(version, repo):
             return inventory({"Chart.yaml": (

@@ -4,10 +4,12 @@ The [CNCF policy](https://github.com/cncf/foundation/blob/main/policies-guidance
 distinguishes Apache-2.0 components from other licenses. For automatic
 approval of a non-Apache component, verify all three conditions.
 
-1. Establish the applicable terms from the upstream files at the resolved
-   version. Preserve required licenses, copyrights, attribution and notices.
-2. Record unmodified storage in a designated third-party directory or
-   retrieval from upstream or a package repository during install or build.
+1. Verify from versioned upstream files that the complete component can be
+   licensed under the approved list, including any applicable Apache-2.0
+   terms. Preserve licenses, copyrights, attribution and notices.
+2. Record unmodified storage in a designated third-party directory or,
+   for components kept outside this repository, retrieval from upstream or
+   a package repository during install or build.
 3. Verify standard library status or a GitHub repository at least 12 months
    old with at least 10 stars or 10 forks. Record the date and source.
 
@@ -30,9 +32,10 @@ python3 -B compliance/check.py "$(git merge-base HEAD origin/main)"
 CI compares the proposed merge with the event's base SHA. It checks Go
 requirements, replacements, tools, exclusions and sums, npm dependency
 specifications and lock entries, Helm dependency declarations, lockfiles
-and packaged chart archives. It does not install npm packages. It flags
+and packaged chart archives. Nested Go module files, workspaces and npm
+shrinkwrap files receive whole-file review. Keep a lockfile with each npm project. It does not install npm packages. It flags
 new records, including changes to integrity, license metadata and scope.
-Removed records require no entry. Review changes to the check itself.
+Removed records require no entry. Dependabot changes also need evidence. Review changes to the check itself.
 
 For each new record use the key printed after the diagnostic prefix in
 [reviews.json](reviews.json). Include links to versioned source and license
