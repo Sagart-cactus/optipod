@@ -54,7 +54,9 @@ naming an adopter or publishing their results.
 
 ## Scope
 
-OptiPod focuses on workload CPU and memory settings. Replica scaling, node
-provisioning, billing and cost allocation remain outside the project scope.
+OptiPod focuses on workload CPU and memory settings. It can configure a
+[native HPA](internal/horizontal/managed.go) with explicit opt-in. Kubernetes
+performs replica scaling. Node provisioning, billing and cost allocation
+remain outside the project scope.
 Changes to safety defaults or CRD compatibility require a public proposal
 with migration and rollback guidance.
