@@ -9,6 +9,21 @@ Reviewed 2026-12-15. Compared the integration build at `2208428` with a local Pa
 - **Open CNCF review.** Both candidate WebAssembly files still contain source paths for [minicbor 2.3.1](https://crates.io/crates/minicbor/2.3.1). Its [Blue Oak terms](https://blueoakcouncil.org/license/1.0.0) are included in the new public notices. BlueOak is absent from the [CNCF allowlist](https://github.com/cncf/foundation/blob/main/policies-guidance/allowed-third-party-license-policy.md). Seek an applicable exception or a compatible replacement. No exception is assumed. Review any prior public 1.4.0 distributions separately.
 - **Attribution.** The site embeds 42 distinct [Tabler 3.34.1](https://github.com/tabler/tabler-icons/blob/v3.34.1/LICENSE) SVGs via `@iconify-json/tabler` 1.2.20. Each SVG body matched the locked package. No flat-color icon, Inter, font binary or external font request was observed. The new `website/public/third-party-notices.txt` contains 18 verified notice blocks covering the identified site and search assets, including [Pagefind](https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE), Svelte, mark.js, [Snowball](https://snowballstem.org/license.html), [Tailwind reset styles](https://github.com/tailwindlabs/tailwindcss/blob/v3.4.17/src/css/LICENSE), Prism and Astro. The separate AstroWind MIT notice is retained. Both files match their published copies byte for byte and are linked from Terms.
 
+## Distribution follow-up
+
+[PR #126](https://github.com/Sagart-cactus/optipod/pull/126) deployed Pagefind
+1.6.0 in [Pages run 49471923545](https://github.com/Sagart-cactus/optipod/actions/runs/49471923545).
+All 133 public files matched the downloaded build during the 15 December
+check, including 55 HTML routes, both notice files and both search modules.
+The earlier candidate hashes below describe the local build only.
+
+A subsequent source review found additional attribution in
+[pagefind_stem 1.0.0](https://docs.rs/crate/pagefind_stem/1.0.0/source/src/lib.rs).
+Its archive matched the [browser lockfile](https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_web/Cargo.lock).
+The updated notices reproduce the embedded rust-stemmers MIT notice and
+the Snowball BSD notice from that exact source. Recheck the published copy
+after deployment. Earlier releases and the BlueOak question remain open.
+
 ## Build dependencies and limits
 
 The candidate has 908 npm dependency entries, 40 direct specifications and 249 entries without lockfile integrity. The 899 unchanged entries were checked against the [historical inventory](https://github.com/Sagart-cactus/optipod/blob/22084289ce120915793a92ff0cd6040ff4920e21/compliance/v1.6.4-inventory.csv) by path and version. Of 908 entries, 675 declare a license directly, 232 use previous registry metadata matched to integrity, and one uses historical verified package terms. Nine Pagefind entries changed or were added. Metadata alone does not establish distribution or approval.
