@@ -4,6 +4,7 @@
   "description": "OptiPod website - Open-source Kubernetes resource optimization operator",
   "type": "module",
   "private": true,
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/Sagart-cactus/optipod"
