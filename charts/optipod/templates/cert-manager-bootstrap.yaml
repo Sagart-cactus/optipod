@@ -64,7 +64,7 @@ spec:
       restartPolicy: OnFailure
       containers:
       - name: kubectl
-        image: curlimages/curl:8.10.1
+        image: {{ include "optipod.certManager.hookImage" . }}
         command:
         - /bin/sh
         - -c
@@ -77,14 +77,7 @@ spec:
           # Also check for standalone cert-manager installation
           STANDALONE_WEBHOOK_DEPLOY=cert-manager-webhook
           STANDALONE_WEBHOOK_SVC=cert-manager-webhook
-          KUBECTL_VERSION=v1.31.0
-
-          echo "Downloading kubectl ${KUBECTL_VERSION}..."
-          if ! curl -sSfL -o /tmp/kubectl "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"; then
-            echo "ERROR: Failed to download kubectl"
-            exit 1
-          fi
-          chmod +x /tmp/kubectl
+          {{- include "optipod.certManager.downloadKubectl" "v1.31.0" | nindent 10 }}
 
           echo "Testing kubectl..."
           if ! /tmp/kubectl version --client; then
