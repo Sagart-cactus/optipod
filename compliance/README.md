@@ -87,6 +87,35 @@ manual review. An exact match still requires verifying the image digests,
 notices and availability of corresponding source. The command never contacts
 a registry or changes a release.
 
+The release workflow runs the comparison in a separate read-only job after
+the controller and component SBOMs are available. Check the job summary and
+the `debian-review` artifact for missing documents, changes and tool errors.
+The comparison is advisory. It leaves publication and signed downloads
+unchanged and skips legacy recovery. The existing review covers Debian
+records only. Continue inspecting application dependencies independently.
+
+### Website and chart notices
+
+After `npm ci` and `npm run build` in `website`, run from the repository root.
+
+```sh
+python3 -B compliance/website_review.py website > pages.sha256
+(cd website/dist && shasum -a 256 -c ../../pages.sha256)
+```
+
+The PR and deployment workflows check the notice files and links, Pagefind
+versions, search assets and English fragments. Pages builds retain the
+`pages-checksums` artifact outside the site. Check it against the extracted
+Pages artifact from the same run. A matching hash confirms file identity,
+not license approval. The checksum list excludes hidden files, like the
+Pages upload. Keep the generated site free of symlinks.
+
+If the local PostgreSQL subchart changes, refresh the tracked archive with
+`helm dependency build charts/optipod-console --skip-refresh`. Check the
+packaged license, values and template with the compliance tests and add
+review evidence for the new digest. Compare rendered manifests before and
+after. Review external container images separately.
+
 ## Baseline and open work
 
 [The historical inventory](v1.6.4-inventory.csv) records 1,813 observations

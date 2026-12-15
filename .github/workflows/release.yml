@@ -912,6 +912,42 @@ jobs:
           path: binaries/checksums.txt
           retention-days: 90
 
+  review-image-licenses:
+    name: Compare release SBOMs with reviewed Debian packages
+    runs-on: ubuntu-latest
+    needs: [setup, sbom, publish-components]
+    if: needs.setup.outputs.recovering != 'true'
+    # Advisory only. This job neither gates publishing nor modifies signed assets.
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.setup.outputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: sbom-*
+          path: artifacts/sbom
+          merge-multiple: true
+      - name: Check six platform documents
+        run: |
+          set -euo pipefail
+          # Keep SBOM-supplied text out of workflow commands and Markdown.
+          if python3 -B compliance/image_review.py artifacts/sbom > "$RUNNER_TEMP/debian-review.txt" 2>&1; then
+            echo "Debian records match v1.6.4. License review remains open." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Review the release SBOM comparison in the debian-review artifact."
+            echo "Debian records differ or the comparison failed. Inspect the debian-review artifact." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: debian-review
+          path: ${{ runner.temp }}/debian-review.txt
+          if-no-files-found: error
+          retention-days: 90
+
   create-release:
     name: Create GitHub Release
     runs-on: ubuntu-latest
