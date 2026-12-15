@@ -3,7 +3,7 @@ title: 'Terms and Conditions'
 layout: '~/layouts/MarkdownLayout.astro'
 ---
 
-_Last updated_: January 24, 2026
+_Last updated_: December 15, 2026
 
 # Terms and Conditions
 
@@ -15,11 +15,13 @@ By accessing the OptiPod website or using the OptiPod software, you agree to be 
 
 ## Open Source License
 
-OptiPod is open-source software licensed under the MIT License. The full license text is available in the [LICENSE file](https://github.com/Sagart-cactus/optipod/blob/main/LICENSE) in the GitHub repository.
+OptiPod is open-source software licensed under the Apache License 2.0. The full license text is available in the [LICENSE file](https://github.com/Sagart-cactus/optipod/blob/main/LICENSE) in the GitHub repository.
+
+The website incorporates the AstroWind template by onWidget under the [MIT License](/optipod/astrowind-license.txt).
 
 ## Use of the Software
 
-You may use OptiPod in accordance with the MIT License. The software is provided "as-is" without warranty of any kind.
+You may use OptiPod in accordance with the Apache License 2.0. The software is provided "as-is" without warranty of any kind.
 
 ## Website Use
 
