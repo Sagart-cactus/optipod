@@ -642,6 +642,43 @@ jobs:
           done
           printf 'agent=%s\nconsole=%s\n' "$agent" "$console" >> "$GITHUB_OUTPUT"
 
+      - name: Export SPDX documents from the signed image indexes
+        env:
+          AGENT_IMAGE: ${{ steps.sign.outputs.agent }}
+          CONSOLE_IMAGE: ${{ steps.sign.outputs.console }}
+        run: |
+          set -euo pipefail
+          mkdir -p component-sboms
+          export_sboms() {
+            local component=$1 image=$2 arch attempt
+            # Read BuildKit's existing attestations by digest, without rescanning a mutable tag.
+            for attempt in 1 2 3; do
+              if docker buildx imagetools inspect "$image" --format '{{json .SBOM}}' > "$RUNNER_TEMP/$component.json"; then
+                break
+              fi
+              if (( attempt == 3 )); then return 1; fi
+              sleep "$((5 * attempt))"
+            done
+            for arch in amd64 arm64; do
+              jq -e --arg platform "linux/$arch" '
+                .[$platform].SPDX
+                | select(.SPDXID == "SPDXRef-DOCUMENT" and (.spdxVersion | startswith("SPDX-"))
+                         and (.packages | type == "array" and length > 0))
+                // error("Missing or incomplete SPDX document for " + $platform)
+              ' "$RUNNER_TEMP/$component.json" > "component-sboms/sbom-$component-$arch.json"
+            done
+          }
+          export_sboms agent "$AGENT_IMAGE"
+          export_sboms console "$CONSOLE_IMAGE"
+
+      - name: Upload component SBOMs for inclusion in signed release checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sbom-components
+          path: component-sboms/*.json
+          if-no-files-found: error
+          retention-days: 90
+
   publish-ghcr:
     name: Publish to GitHub Container Registry
     runs-on: ubuntu-latest
@@ -1006,8 +1043,9 @@ jobs:
           - **optipod-${VERSION#v}.tgz**: Helm chart package
           - **install.yaml**: Complete Kubernetes deployment manifest
           - **Binaries**: Pre-built binaries for multiple platforms
-          - **sbom-amd64.json**: Software Bill of Materials (amd64)
-          - **sbom-arm64.json**: Software Bill of Materials (arm64)
+          - **sbom-amd64.json**, **sbom-arm64.json**: Controller image SPDX inventories
+          - **sbom-agent-amd64.json**, **sbom-agent-arm64.json**: Agent image SPDX inventories
+          - **sbom-console-amd64.json**, **sbom-console-arm64.json**: Console image SPDX inventories
           - **trivy-results-amd64.json**: Security scan results (amd64)
           - **trivy-results-arm64.json**: Security scan results (arm64)
           - **checksums.txt**: SHA256 checksums for all binaries
