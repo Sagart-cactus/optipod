@@ -148,7 +148,7 @@ spec:
     spec:
       containers:
       - name: redis
-        image: redis:7-alpine
+        image: valkey/valkey:8-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
         resources:
           requests:
             cpu: "200m"
