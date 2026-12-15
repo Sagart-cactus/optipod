@@ -15,16 +15,20 @@ chart version relevant to your installation.
 
 ## Report a vulnerability privately
 
-Use [Report a vulnerability](https://github.com/Sagart-cactus/optipod/security/advisories/new)
-on GitHub. The project lead listed in [MAINTAINERS.md](MAINTAINERS.md) is the
-initial response contact. Keep vulnerability details in the private report.
+Keep vulnerability details private. If the repository's Security tab does
+not show a reporting form, open a [public issue](https://github.com/Sagart-cactus/optipod/issues/new)
+with only the words "Please provide a private security contact". Wait for a
+private channel before sharing details. The project lead listed in
+[MAINTAINERS.md](MAINTAINERS.md) is the initial response contact.
+
+When GitHub private reporting is enabled, use
+[Report a vulnerability](https://github.com/Sagart-cactus/optipod/security/advisories/new)
+to contact the maintainer directly.
 
 Include the affected component and version, deployment method, relevant
 configuration, observed behavior, security impact, and the conditions under
 which you observed it. Redact credentials, tokens, customer data, and
-identifying cluster details. If the form is unavailable, open a public issue
-asking only for a private security contact. Wait for that channel before
-sharing details.
+identifying cluster details.
 
 ## Response and coordinated disclosure
 
