@@ -19,6 +19,8 @@ OptiPod is open-source software licensed under the Apache License 2.0. The full 
 
 The website incorporates the AstroWind template by onWidget under the [MIT License](/optipod/astrowind-license.txt).
 
+See the [third-party notices](/optipod/third-party-notices.txt) for the licenses of the website's search engine, icons, styles and other components.
+
 ## Use of the Software
 
 You may use OptiPod in accordance with the Apache License 2.0. The software is provided "as-is" without warranty of any kind.

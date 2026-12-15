@@ -147,3 +147,9 @@ Avoid marketing hype. Prefer clarity, precision, and calm confidence.
 OptiPod is licensed under the [Apache License 2.0](../LICENSE).
 
 The website incorporates the AstroWind template by onWidget. Its [MIT license and copyright notice](LICENSE.md) are included in the published site.
+
+Keep [third-party notices](public/third-party-notices.txt) in sync with the published assets.
+When updating search, check both `pagefind` and `@pagefind/default-ui`. The
+[browser Cargo lockfile](https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_web/Cargo.lock)
+tracks the Rust components compiled into the search WebAssembly. Check the
+matching upstream tag and bundled UI notices when updating these packages.
