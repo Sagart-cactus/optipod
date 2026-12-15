@@ -824,11 +824,28 @@ jobs:
             -ldflags "-X main.version=${{ needs.setup.outputs.version }} -X main.commit=${{ needs.setup.outputs.source_commit }}" \
             cmd/main.go
 
+      # Use the runner's native Go environment to inspect the cross-built binary.
+      # The pinned v1.6.1 recovery source predates the notice generator.
+      - name: Generate binary license and dependency notices
+        if: needs.setup.outputs.recovering != 'true'
+        env:
+          BINARY: optipod-${{ matrix.goos }}-${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          {
+            cat LICENSE
+            printf '\n'
+            go run ./internal/tools/notices "$BINARY"
+          } > "$BINARY.NOTICES.txt"
+
       - name: Upload binary
         uses: actions/upload-artifact@v7
         with:
           name: binary-${{ matrix.goos }}-${{ matrix.goarch }}
-          path: optipod-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: |
+            optipod-${{ matrix.goos }}-${{ matrix.goarch }}
+            optipod-${{ matrix.goos }}-${{ matrix.goarch }}.NOTICES.txt
+          if-no-files-found: error
           retention-days: 90
 
   generate-checksums:
