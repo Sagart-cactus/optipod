@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/optipod/optipod/internal/console"
+	"github.com/optipod/optipod/internal/consoleprotocol"
 )
 
-func queueBatch() *console.Batch {
-	return &console.Batch{ClusterUID: "cluster", RunID: "run", CapturedAt: time.Now().UTC(), Complete: true}
+func queueBatch() *consoleprotocol.Batch {
+	return &consoleprotocol.Batch{ClusterUID: "cluster", RunID: "run", CapturedAt: time.Now().UTC(), Complete: true}
 }
 
 func TestDurableQueueReplayAndAcknowledgment(t *testing.T) {
@@ -58,7 +58,7 @@ func TestDurableQueueReplayAndAcknowledgment(t *testing.T) {
 			http.Error(w, "offline", http.StatusServiceUnavailable)
 			return
 		}
-		var b console.Batch
+		var b consoleprotocol.Batch
 		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
 			t.Error(err)
 		}
@@ -111,7 +111,7 @@ func TestDurableQueueReplayAndAcknowledgment(t *testing.T) {
 
 func TestQueueCapacityAndBinding(t *testing.T) {
 	dir := t.TempDir()
-	q, err := OpenQueue(dir, "one", console.MaxBatchBytes)
+	q, err := OpenQueue(dir, "one", consoleprotocol.MaxBatchBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,14 +127,14 @@ func TestQueueCapacityAndBinding(t *testing.T) {
 		t.Fatal("failed capture consumed sequence")
 	}
 	q.Close()
-	if _, err = OpenQueue(dir, "two", console.MaxBatchBytes); err == nil {
+	if _, err = OpenQueue(dir, "two", consoleprotocol.MaxBatchBytes); err == nil {
 		t.Fatal("different cluster reused queue")
 	}
 }
 
 func TestAcknowledgmentRequiresDurableState(t *testing.T) {
 	dir := t.TempDir()
-	q, err := OpenQueue(dir, "binding", console.MaxBatchBytes)
+	q, err := OpenQueue(dir, "binding", consoleprotocol.MaxBatchBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestAcknowledgmentRequiresDurableState(t *testing.T) {
 		t.Fatal(err)
 	}
 	q.Close()
-	q, err = OpenQueue(dir, "binding", console.MaxBatchBytes)
+	q, err = OpenQueue(dir, "binding", consoleprotocol.MaxBatchBytes)
 	if err != nil {
 		t.Fatal(err)
 	}

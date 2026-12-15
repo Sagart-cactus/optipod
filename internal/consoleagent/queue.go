@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/optipod/optipod/internal/console"
+	"github.com/optipod/optipod/internal/consoleprotocol"
 	"golang.org/x/sys/unix"
 )
 
@@ -32,7 +32,7 @@ type Queue struct {
 }
 
 func OpenQueue(dir, binding string, maxBytes int64) (*Queue, error) {
-	if dir == "" || binding == "" || maxBytes < console.MaxBatchBytes {
+	if dir == "" || binding == "" || maxBytes < consoleprotocol.MaxBatchBytes {
 		return nil, fmt.Errorf("queue requires directory, binding and at least 8MiB capacity")
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -122,15 +122,15 @@ func (q *Queue) Pending() ([]string, error) {
 	return paths, err
 }
 
-func (q *Queue) Enqueue(b *console.Batch) error {
-	b.Version = console.ProtocolVersion
+func (q *Queue) Enqueue(b *consoleprotocol.Batch) error {
+	b.Version = consoleprotocol.ProtocolVersion
 	b.StreamID = q.state.Stream
 	b.Sequence = q.state.Sequence + 1
 	data, err := json.Marshal(b)
 	if err != nil {
 		return err
 	}
-	if len(data) > console.MaxBatchBytes {
+	if len(data) > consoleprotocol.MaxBatchBytes {
 		return fmt.Errorf("one export batch exceeds 8MiB")
 	}
 	paths, err := q.Pending()
@@ -157,9 +157,9 @@ func (q *Queue) Enqueue(b *console.Batch) error {
 	return q.save()
 }
 
-func (q *Queue) remember(b *console.Batch) {
+func (q *Queue) remember(b *consoleprotocol.Batch) {
 	for _, r := range b.Records {
-		q.state.Seen[r.Workload.Namespace+"/"+r.Name] = console.Digest(r)
+		q.state.Seen[r.Workload.Namespace+"/"+r.Name] = consoleprotocol.Digest(r)
 	}
 }
 
@@ -195,12 +195,12 @@ func (q *Queue) Acknowledge(path string) error {
 	return syncDirectory(q.Dir)
 }
 
-func readBatch(path string) (*console.Batch, error) {
+func readBatch(path string) (*consoleprotocol.Batch, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	var b console.Batch
+	var b consoleprotocol.Batch
 	if err = json.Unmarshal(data, &b); err != nil {
 		return nil, err
 	}
