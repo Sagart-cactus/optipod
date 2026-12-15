@@ -7,18 +7,11 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/optipod/optipod/internal/consoleprotocol"
 	"github.com/optipod/optipod/internal/consoleversion"
 )
 
-type AgentHealth struct {
-	Version            string     `json:"version"`
-	KubernetesVersion  string     `json:"kubernetesVersion"`
-	QueueBytes         int64      `json:"queueBytes"`
-	QueueLimit         int64      `json:"queueLimit"`
-	LastCollection     *time.Time `json:"lastCollection,omitempty"`
-	LastUpload         *time.Time `json:"lastUpload,omitempty"`
-	CertificateExpires *time.Time `json:"certificateExpires,omitempty"`
-}
+type AgentHealth = consoleprotocol.AgentHealth
 
 type ClusterHealth struct {
 	ID                string      `json:"id"`

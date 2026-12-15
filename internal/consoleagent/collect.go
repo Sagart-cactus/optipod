@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	api "github.com/optipod/optipod/api/v1alpha1"
-	"github.com/optipod/optipod/internal/console"
+	"github.com/optipod/optipod/internal/consoleprotocol"
 	"github.com/optipod/optipod/internal/history"
 	"github.com/optipod/optipod/internal/report"
 	corev1 "k8s.io/api/core/v1"
@@ -29,7 +29,9 @@ type Collector struct {
 func (c *Collector) Capture(ctx context.Context) error {
 	runID := uuid.NewString()
 	at := time.Now().UTC()
-	batch := func() *console.Batch { return &console.Batch{ClusterUID: c.ClusterUID, RunID: runID, CapturedAt: at} }
+	batch := func() *consoleprotocol.Batch {
+		return &consoleprotocol.Batch{ClusterUID: c.ClusterUID, RunID: runID, CapturedAt: at}
+	}
 	current := batch()
 	flush := func() error {
 		if len(current.Workloads)+len(current.Policies)+len(current.Records) == 0 {
@@ -47,10 +49,10 @@ func (c *Collector) Capture(ctx context.Context) error {
 			return err
 		}
 		existing, _ := json.Marshal(current)
-		if len(data) > console.MaxBatchBytes/2 {
+		if len(data) > consoleprotocol.MaxBatchBytes/2 {
 			return fmt.Errorf("one observed object exceeds 4MiB")
 		}
-		if len(existing)+len(data) > console.MaxBatchBytes/2 || len(current.Workloads)+len(current.Policies)+len(current.Records) >= 100 {
+		if len(existing)+len(data) > consoleprotocol.MaxBatchBytes/2 || len(current.Workloads)+len(current.Policies)+len(current.Records) >= 100 {
 			return flush()
 		}
 		return nil
@@ -78,7 +80,7 @@ func (c *Collector) Capture(ctx context.Context) error {
 			return err
 		}
 		for _, p := range policies.Items {
-			policy := console.Policy{UID: string(p.UID), Namespace: p.Namespace, Name: p.Name, Generation: p.Generation, Spec: p.Spec}
+			policy := consoleprotocol.Policy{UID: string(p.UID), Namespace: p.Namespace, Name: p.Name, Generation: p.Generation, Spec: p.Spec}
 			if err = room(policy); err != nil {
 				return err
 			}
@@ -95,7 +97,7 @@ func (c *Collector) Capture(ctx context.Context) error {
 			}
 			key := r.Workload.Namespace + "/" + r.Name
 			present[key] = true
-			if c.Queue.state.Seen[key] == console.Digest(r) {
+			if c.Queue.state.Seen[key] == consoleprotocol.Digest(r) {
 				continue
 			}
 			if err = room(r); err != nil {

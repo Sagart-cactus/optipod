@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/optipod/optipod/internal/consoleprotocol"
 	"github.com/optipod/optipod/internal/consoletls"
 
 	"github.com/google/uuid"
@@ -41,7 +42,7 @@ func (r Registration) Validate() error {
 	if r.Disconnected || !r.CreatedAt.IsZero() || r.ReceivedAt != nil {
 		return ErrInvalid
 	}
-	if !identifier.MatchString(r.ID) || len(r.ID) > 63 || strings.TrimSpace(r.Name) == "" || len(r.Name) > 120 || len(r.Environment) > 120 || len(r.Namespaces) > 100 {
+	if !consoleprotocol.ValidIdentifier(r.ID) || len(r.ID) > 63 || strings.TrimSpace(r.Name) == "" || len(r.Name) > 120 || len(r.Environment) > 120 || len(r.Namespaces) > 100 {
 		return ErrInvalid
 	}
 	if _, err := uuid.Parse(r.KubeUID); err != nil {

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	api "github.com/optipod/optipod/api/v1alpha1"
-	"github.com/optipod/optipod/internal/console"
+	"github.com/optipod/optipod/internal/consoleprotocol"
 	"github.com/optipod/optipod/internal/consoleversion"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -74,7 +74,7 @@ func Run(ctx context.Context, o Options) error {
 			uploader.Client.CloseIdleConnections()
 		}
 	}()
-	health := console.AgentHealth{Version: consoleversion.Version, QueueLimit: o.QueueBytes}
+	health := consoleprotocol.AgentHealth{Version: consoleversion.Version, QueueLimit: o.QueueBytes}
 	if d, e := discovery.NewDiscoveryClientForConfig(cfg); e == nil {
 		if v, e := d.ServerVersion(); e == nil {
 			health.KubernetesVersion = v.GitVersion

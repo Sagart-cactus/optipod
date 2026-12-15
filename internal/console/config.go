@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+
+	"github.com/optipod/optipod/internal/consoleprotocol"
 )
 
 const RoleAdmin = "admin"
@@ -95,7 +97,7 @@ func (c Config) Validate() error {
 		hashes[c.BootstrapTokenHash] = true
 	}
 	for _, a := range c.Agents {
-		if !identifier.MatchString(a.ID) || a.Name == "" || ids[a.ID] || !validHash.MatchString(a.TokenHash) || hashes[a.TokenHash] {
+		if !consoleprotocol.ValidIdentifier(a.ID) || a.Name == "" || ids[a.ID] || !validHash.MatchString(a.TokenHash) || hashes[a.TokenHash] {
 			return fmt.Errorf("invalid or duplicate agent credential")
 		}
 		ids[a.ID] = true

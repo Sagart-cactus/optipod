@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/optipod/optipod/internal/consoleprotocol"
 	"github.com/optipod/optipod/internal/consoletls"
 	"github.com/optipod/optipod/internal/consoleversion"
 )
@@ -21,7 +22,7 @@ import (
 //go:embed ui/*
 var assets embed.FS
 
-const MaxBatchBytes = 8 * 1024 * 1024
+const MaxBatchBytes = consoleprotocol.MaxBatchBytes
 
 type Server struct {
 	Store         *Store
