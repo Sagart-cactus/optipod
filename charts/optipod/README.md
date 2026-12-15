@@ -364,14 +364,14 @@ By default, `excludedNamespaces` creates a separate Disabled policy and excludes
 
 ## Contributing
 
-See [CONTRIBUTING.md](../../CONTRIBUTING.md)
+See the [contributing guide](https://github.com/Sagart-cactus/optipod/blob/main/CONTRIBUTING.md).
 
 ## License
 
-Apache 2.0 License - see [LICENSE](../../LICENSE)
+[Apache License 2.0](https://github.com/Sagart-cactus/optipod/blob/main/LICENSE)
 
 ## Support
 
-- Documentation: https://optipod.io/docs
-- Issues: https://github.com/optipod/optipod/issues
-- Slack: https://optipod.io/slack
+- [Documentation](https://sagart-cactus.github.io/optipod/docs/)
+- [GitHub Issues](https://github.com/Sagart-cactus/optipod/issues)
+- [GitHub Discussions](https://github.com/Sagart-cactus/optipod/discussions)

@@ -4,13 +4,13 @@ description: A Kubernetes operator for intelligent pod resource optimization wit
 type: application
 version: 1.6.0
 appVersion: "v1.6.0"
-icon: https://optipod.io/logo.png
-home: https://github.com/optipod/optipod
+icon: https://raw.githubusercontent.com/Sagart-cactus/optipod/main/website/src/assets/images/optipod-logo.svg
+home: https://github.com/Sagart-cactus/optipod
 sources:
-  - https://github.com/optipod/optipod
+  - https://github.com/Sagart-cactus/optipod
 maintainers:
-  - name: OptipPod Team
-    email: team@optipod.io
+  - name: Sagar Trivedi
+    url: https://github.com/Sagart-cactus
 
 keywords:
   - kubernetes

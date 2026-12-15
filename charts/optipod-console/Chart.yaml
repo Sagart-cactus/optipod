@@ -4,6 +4,13 @@ description: Persistent read-only multi-cluster OptiPod console and export agent
 type: application
 version: 0.3.1
 appVersion: "0.3.1"
+icon: https://raw.githubusercontent.com/Sagart-cactus/optipod/main/website/src/assets/images/optipod-logo.svg
+home: https://github.com/Sagart-cactus/optipod
+sources:
+  - https://github.com/Sagart-cactus/optipod
+maintainers:
+  - name: Sagar Trivedi
+    url: https://github.com/Sagart-cactus
 dependencies:
   - name: postgresql
     version: 0.1.0
