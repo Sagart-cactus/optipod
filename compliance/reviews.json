@@ -52,5 +52,11 @@
     "scope": "Static site indexer. Generated search JavaScript, UI, CSS and WebAssembly are distributed with the site.",
     "evidence": "2026-12-15. https://github.com/Pagefind/pagefind/tree/v1.6.0 and https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE. Repository created 2022-05-03, 5,623 stars and 235 forks. Locked npm tarball at https://registry.npmjs.org/pagefind/-/pagefind-1.6.0.tgz. Browser dependencies at https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_web/Cargo.lock. https://github.com/Pagefind/pagefind/pull/1392 replaces the GPL parser with MIT-licensed hifijson 0.5.0.",
     "disposition": "Include website/public/third-party-notices.txt. The MIT signal applies to Pagefind itself. Both browser WebAssembly files include minicbor 2.3.1 under BlueOak-1.0.0. Retain its terms and seek CNCF review or replace this dependency. No exception is assumed."
+  },
+  "charts/optipod-console/charts/postgresql-0.1.0.tgz f085e959c1f27fb98693126261b9d457ea86fba60a4dd33d35720501bf610c1c": {
+    "license": "Apache-2.0",
+    "scope": "OptiPod's local evaluation chart distributed inside the console chart. PostgreSQL runs from a separately pulled image.",
+    "evidence": "2026-12-15. Repackaged charts/optipod-postgresql with Helm. The included LICENSE matches the repository root. Chart.yaml adds source and maintainer metadata. The template and values match the previous package byte for byte. All four files match the console bundle from https://github.com/Sagart-cactus/optipod/actions/runs/49459184324.",
+    "disposition": "Keep the chart license in the archive. Track the referenced PostgreSQL image separately."
   }
 }
