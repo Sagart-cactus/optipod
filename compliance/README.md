@@ -73,11 +73,12 @@ unchanged. Repeat the inventory for each release.
   generated from each executable. The archive workflow checks all four
   target platforms before uploading the artifacts.
 
-To compare a new image inventory against the reviewed Debian records, place
-the six extracted SPDX documents in one directory and run the offline check.
+To compare an image inventory against the Debian records and expected
+third-party Go modules, place the six extracted SPDX documents in one
+directory and run the offline check. Omit the flag for Debian alone.
 
 ```sh
-python3 -B compliance/image_review.py artifacts/sbom
+python3 -B compliance/image_review.py artifacts/sbom --go-modules
 ```
 
 Use `sbom-amd64.json` and `sbom-arm64.json` for the controller. For the
@@ -87,12 +88,46 @@ manual review. An exact match still requires verifying the image digests,
 notices and availability of corresponding source. The command never contacts
 a registry or changes a release.
 
+The [Go inventory](image-modules.csv) covers third-party modules for the
+three Linux executables. The comparison checks package names, versions,
+package URLs, source binary paths and SHA-256 values against the decoded
+Go module sums in [go.sum](../go.sum). These values identify module
+contents. The image and application file digests need separate verification.
+The project module, Go standard library and toolchain are outside this check.
+Changes to scanner metadata can also produce findings.
+
 The release workflow runs the comparison in a separate read-only job after
 the controller and component SBOMs are available. Check the job summary and
 the `debian-review` artifact for missing documents, changes and tool errors.
 The comparison is advisory. It leaves publication and signed downloads
-unchanged and skips legacy recovery. The existing review covers Debian
-records only. Continue inspecting application dependencies independently.
+unchanged and skips legacy recovery.
+
+### Rebuilding the proposed Go inventory
+
+Use a clean checkout and the Go toolchain for the release. Stage the
+executables from both architectures or build local comparison binaries
+as below. Record the source revision, toolchain and artifact provenance.
+
+```sh
+set -eu
+stage=$(mktemp -d)
+for arch in amd64 arm64; do
+  mkdir "$stage/$arch"
+  CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -mod=readonly -o "$stage/$arch/manager" cmd/main.go
+  for name in optipod-agent optipod-console; do
+    CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -mod=readonly -trimpath -o "$stage/$arch/$name" "./cmd/$name"
+  done
+done
+python3 -B compliance/go_inventory.py "$stage" > "$stage/proposed.csv"
+diff -u compliance/image-modules.csv "$stage/proposed.csv"
+```
+
+The generator uses `go version -m -json` without executing the staged
+binaries. It stops on replacements, invalid module sums, wrong targets or
+differences between the architecture lists. Inspect any differences before
+updating the CSV. If a module becomes reachable in a new artifact, review
+its terms and notice coverage even when the lockfile has not changed.
+Recheck the actual release executables and signed inventories independently.
 
 ### Website and chart notices
 

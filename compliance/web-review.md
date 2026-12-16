@@ -25,17 +25,39 @@ desktop and mobile widths returned the same 128 page matches and the same
 six leading results as the previous local build. Lower ranks and snippets
 changed. See [search regression tests](../website/tests/search.test.mjs)
 and [deployment validation](website_review.py). Repeat the comparison after
-publishing. Removing code from future builds does not settle prior obligations.
+future search changes.
+
+### Deployment and historical license review
+
+On 15 December 2026, [PR #134](https://github.com/Sagart-cactus/optipod/pull/134)
+[deployed MiniSearch](https://github.com/Sagart-cactus/optipod/actions/runs/49495966755)
+in place of Pagefind. On 16 December, the [live index](https://sagartrivedi.dev/optipod/search.json)
+matched the deployed build with 29 documents and 1,079 sections. Both former
+WebAssembly URLs returned HTTP 404. [Historical notices](https://sagartrivedi.dev/optipod/third-party-notices.txt)
+remain available.
+
+[CNCF Foundation #1629](https://github.com/cncf/foundation/issues/1629)
+remains open for historical browser distribution of BlueOak-1.0.0
+`minicbor` 2.1.1 in Pagefind 1.4.0 and 2.3.1 in Pagefind 1.6.0.
+The [follow-up](https://github.com/cncf/foundation/issues/1629#issuecomment-7773575988)
+asks whether prior distribution or cached copies still require an exception.
+
+Separately, the [1.4.0 browser lock](https://github.com/Pagefind/pagefind/blob/8c3de15a6b5ab603985d98062e748463daf42d65/pagefind_web/Cargo.lock#L50-L54)
+and static analysis strongly indicate that both historical 1.4.0 modules
+included `pagefind_microjson` 0.1.4. Its [manifest](https://docs.rs/crate/pagefind_microjson/0.1.4/source/Cargo.toml.orig)
+declares GPL-3.0-only, while the [source header](https://docs.rs/crate/pagefind_microjson/0.1.4/source/src/lib.rs)
+permits GPLv3 or later. [Upstream replaced the parser](https://github.com/Pagefind/pagefind/pull/1392)
+before 1.6.0. Earlier distribution and source availability remain under review.
 
 ## Earlier Pagefind builds
 
-Reviewed 2026-12-15. Compared the integration build at `2208428` with a local Pagefind 1.6.0 candidate. Both publish the contents of `website/dist` via [GitHub Pages](https://github.com/Sagart-cactus/optipod/blob/22084289ce120915793a92ff0cd6040ff4920e21/.github/workflows/static.yml). This review does not establish which version is deployed.
+Reviewed 2026-12-15. Compared the integration build at `2208428` with a local Pagefind 1.6.0 candidate. Both publish the contents of `website/dist` via [GitHub Pages](https://github.com/Sagart-cactus/optipod/blob/22084289ce120915793a92ff0cd6040ff4920e21/.github/workflows/static.yml). The comparison below predates the MiniSearch deployment.
 
 ### Findings and changes
 
 - **Search delivered to browsers.** [Pagefind 1.4.0's browser lock](https://github.com/Pagefind/pagefind/blob/v1.4.0/pagefind_web/Cargo.lock) includes [pagefind_microjson 0.1.4](https://crates.io/crates/pagefind_microjson/0.1.4), verified as GPL-3.0-only from the matching crate. Both local search WebAssembly modules expose the [ranking](https://github.com/Pagefind/pagefind/blob/v1.4.0/pagefind_web/src/lib.rs#L142-L145) and [filter](https://github.com/Pagefind/pagefind/blob/v1.4.0/pagefind_web/src/filter.rs#L317-L319) paths that call it. This is strong evidence from source, lock and exports. An optimized binary cannot be identified solely by grepping for license strings. [Upstream confirmed the omission](https://github.com/Pagefind/pagefind/issues/1381) and [replaced the parser](https://github.com/Pagefind/pagefind/pull/1392).
 - **Candidate.** Updated the CLI, matching default UI and platform packages to [1.6.0](https://github.com/Pagefind/pagefind/releases/tag/v1.6.0). The [browser lock](https://github.com/Pagefind/pagefind/blob/v1.6.0/pagefind_web/Cargo.lock) now includes MIT-licensed hifijson 0.5.0. All 35 registry crate archives matched upstream SHA-256 checksums. Their declared licenses contain no GPL, AGPL, SSPL or BUSL signal. This covers the locked browser graph, including possible build dependencies. It is not a complete binary provenance audit.
-- **Open CNCF review.** Both candidate WebAssembly files still contain source paths for [minicbor 2.3.1](https://crates.io/crates/minicbor/2.3.1). Its [Blue Oak terms](https://blueoakcouncil.org/license/1.0.0) are included in the new public notices. BlueOak is absent from the [CNCF allowlist](https://github.com/cncf/foundation/blob/main/policies-guidance/allowed-third-party-license-policy.md). Seek an applicable exception or a compatible replacement. No exception is assumed. Review any prior public 1.4.0 distributions separately.
+- **Open CNCF review.** Both candidate WebAssembly files still contain source paths for [minicbor 2.3.1](https://crates.io/crates/minicbor/2.3.1). Its [Blue Oak terms](https://blueoakcouncil.org/license/1.0.0) are included in the new public notices. BlueOak is absent from the [CNCF allowlist](https://github.com/cncf/foundation/blob/main/policies-guidance/allowed-third-party-license-policy.md). The historical request above covers both browser versions. It excludes the native indexer and GPL parser.
 - **Attribution.** The site embeds 42 distinct [Tabler 3.34.1](https://github.com/tabler/tabler-icons/blob/v3.34.1/LICENSE) SVGs via `@iconify-json/tabler` 1.2.20. Each SVG body matched the locked package. No flat-color icon, Inter, font binary or external font request was observed. The new `website/public/third-party-notices.txt` contains 18 verified notice blocks covering the identified site and search assets, including [Pagefind](https://github.com/Pagefind/pagefind/blob/v1.6.0/LICENSE), Svelte, mark.js, [Snowball](https://snowballstem.org/license.html), [Tailwind reset styles](https://github.com/tailwindlabs/tailwindcss/blob/v3.4.17/src/css/LICENSE), Prism and Astro. The separate AstroWind MIT notice is retained. Both files match their published copies byte for byte and are linked from Terms.
 
 ### Distribution follow-up
