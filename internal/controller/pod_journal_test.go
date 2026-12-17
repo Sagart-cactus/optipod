@@ -1,7 +1,10 @@
 package controller
 
 import (
+	"encoding/json"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,5 +43,56 @@ func TestPodJournalRetainsIdentitiesWithinAnnotationBudget(t *testing.T) {
 	}
 	if _, err := decodePodJournal(compressedJournalPrefix + "broken"); err == nil {
 		t.Fatal("expected an invalid archive error")
+	}
+}
+
+func TestJournalGroupsContemporaneousPodsUnderPressure(t *testing.T) {
+	// Simulate a high-churn workload whose UID order interleaves many generations.
+	pods := make([]observedPod, 2003)
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range pods {
+		j := i * 997 % len(pods)
+		created := base.Add(time.Duration(j) * time.Minute)
+		ended := created.Add(time.Hour)
+		pods[i] = observedPod{
+			UID: types.UID(fmt.Sprintf("uid-%05d", i)), Name: fmt.Sprintf("worker-%05d", j),
+			Created: created, Started: map[string]time.Time{"main": created.Add(time.Second)}, Ended: &ended,
+		}
+	}
+	raw, err := json.Marshal(pods)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := compressPodJournal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Leave one byte less than the old encoding requires.
+	const key = "other"
+	available := validation.TotalAnnotationSizeLimitB - len(metricsPodsAnnotation) - len(key)
+	annotations := map[string]string{key: strings.Repeat("x", available-len(original)+1), metricsPodsAnnotation: original}
+	before := slices.Clone(pods)
+	value, err := encodePodJournal(pods, annotations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(value) >= len(original) || !reflect.DeepEqual(pods, before) {
+		t.Fatal("expected smaller encoding with original sampling order intact")
+	}
+	got, err := decodePodJournal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.SortFunc(got, func(a, b observedPod) int { return strings.Compare(string(a.UID), string(b.UID)) })
+	if !reflect.DeepEqual(got, before) {
+		t.Fatal("history changed across a journal round trip")
+	}
+	annotations[metricsPodsAnnotation] = value
+	if again, err := encodePodJournal(got, annotations); err != nil || again != value {
+		t.Fatalf("unstable journal encoding: %v", err)
+	}
+	annotations[key] = strings.Repeat("x", available-len(value)+1)
+	if _, err := encodePodJournal(got, annotations); err == nil {
+		t.Fatal("accepted a history larger than the remaining budget")
 	}
 }

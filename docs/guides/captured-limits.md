@@ -28,6 +28,12 @@ At admission the webhook checks the workload UID, current target and declared re
 
 For larger fleets, set `OPTIPOD_POLICY_WORKERS` for Recommend and other background policies, and `OPTIPOD_ADMISSION_WORKERS` for Auto webhook policies. The defaults are 1 and 4. Deferred request-only members share the admission worker budget across policies. Immediate rollouts within a policy run sequentially. Set either from 1 through 32 using the controller chart's `extraEnv`. Measure plan expiry margins, controller resource use and Prometheus latency when increasing concurrency.
 
+### How the controller renews plans
+
+Within an Auto webhook policy, OptiPod dispatches workloads in order of earliest expiry, including overdue plans. It uses deadlines from the current policy UID and generation. Workloads without a matching deadline follow in namespace, kind and name order. Every candidate still goes through policy selection before processing. Concurrent workers can finish in a different order. A renewal still needs fresh metrics, even when the configured plan lifetime is longer.
+
+Containers in one workload share a single observation of owned Pods for each recommendation pass. When a compressed Pod history uses more than three quarters of its available annotation space, the controller also tries grouping entries by creation time and saves the smaller encoding. Both encodings retain the full history for the retention period. If neither fits, check the workload decision for the required and available byte counts. OptiPod skips sizing instead of silently dropping observations.
+
 ### DaemonSets with different resources on different nodes
 
 Use `optipodctl capture-limits --kind DaemonSet --node-handoff-duration 15m` with the usual kubeconfig, namespace, name and workload UID flags. Capture after every desired node has one updated, Ready Pod. The CLI records the Node UID, CPU and memory requests and limits for each running container, including absent keys. Check the capture fits in the policy annotation before withdrawing the previous optimizer.

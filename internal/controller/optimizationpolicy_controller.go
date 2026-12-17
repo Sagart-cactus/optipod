@@ -517,6 +517,18 @@ func (r *OptimizationPolicyReconciler) processWorkloadsWithPolicySelection(ctx c
 		return 0, 0, nil
 	}
 
+	// Keep the original discovery count in policy status even when a
+	// higher-priority policy owns most of the matching workloads.
+	discovered := len(workloads)
+	candidates := workloads
+	if needsAdmissionRefresh(triggeringPolicy) && discovered > 1 {
+		candidates, err = selector.FilterShadowed(ctx, triggeringPolicy, candidates)
+		if err != nil {
+			return 0, discovered, err
+		}
+	}
+	orderRenewals(candidates, triggeringPolicy)
+
 	// Share the configured admission worker budget across policies and their
 	// members. Only deferred, request-only plans may run concurrently within
 	// a policy. Immediate rollouts and horizontal updates remain sequential.
@@ -524,24 +536,24 @@ func (r *OptimizationPolicyReconciler) processWorkloadsWithPolicySelection(ctx c
 		processed bool
 		err       error
 	}
-	results := make([]result, len(workloads))
+	results := make([]result, len(candidates))
 	var pending sync.WaitGroup
-	for i := range workloads {
+	for i := range candidates {
 		if r.admissionSlots != nil {
 			select {
 			case r.admissionSlots <- struct{}{}:
 			case <-ctx.Done():
 				pending.Wait()
-				return 0, len(workloads), ctx.Err()
+				return 0, discovered, ctx.Err()
 			}
 		}
 		run := func() {
 			if r.admissionSlots != nil {
 				defer func() { <-r.admissionSlots }()
 			}
-			results[i].processed, results[i].err = r.processSelected(ctx, triggeringPolicy, selector, &workloads[i])
+			results[i].processed, results[i].err = r.processSelected(ctx, triggeringPolicy, selector, &candidates[i])
 		}
-		w := &workloads[i]
+		w := &candidates[i]
 		effective := triggeringPolicy.ForWorkloadRef(string(w.Object.GetUID()), w.Namespace, w.Kind, w.Name)
 		if r.admissionSlots != nil && effective.GetRolloutStrategy() == optipodv1alpha1.RolloutOnNextRestart && effective.Spec.UpdateStrategy.UpdateRequestsOnly && effective.Spec.HorizontalScaling == nil {
 			pending.Go(run)
@@ -562,10 +574,10 @@ func (r *OptimizationPolicyReconciler) processWorkloadsWithPolicySelection(ctx c
 
 	log.Info("Completed workload processing with policy selection",
 		"policy", triggeringPolicy.Name,
-		"discovered", len(workloads),
+		"discovered", discovered,
 		"processed", processedCount)
 
-	return processedCount, len(workloads), retryErr
+	return processedCount, discovered, retryErr
 }
 
 func (r *OptimizationPolicyReconciler) processSelected(ctx context.Context, triggeringPolicy *optipodv1alpha1.OptimizationPolicy, selector *policy.PolicySelector, workload *discovery.Workload) (bool, error) {
