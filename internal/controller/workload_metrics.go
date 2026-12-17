@@ -121,7 +121,7 @@ func (wp *WorkloadProcessor) observeMetricPods(ctx context.Context, w *discovery
 	return history, nil
 }
 
-func (wp *WorkloadProcessor) collectWorkloadMetrics(ctx context.Context, w *discovery.Workload, container string, p *api.OptimizationPolicy) (*metrics.ContainerMetrics, error) {
+func (wp *WorkloadProcessor) collectWorkloadMetrics(ctx context.Context, w *discovery.Workload, container string, p *api.OptimizationPolicy, loadPods func() ([]observedPod, error)) (*metrics.ContainerMetrics, error) {
 	series, rich := wp.metricsProvider.(metrics.SeriesProvider)
 	if !rich || wp.client == nil {
 		return wp.collectLegacyMetrics(ctx, w, container, p)
@@ -130,7 +130,7 @@ func (wp *WorkloadProcessor) collectWorkloadMetrics(ctx context.Context, w *disc
 	if err != nil {
 		return nil, err
 	}
-	pods, err := wp.metricPods(ctx, w, p)
+	pods, err := loadPods()
 	if err != nil {
 		return nil, err
 	}

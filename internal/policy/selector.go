@@ -19,6 +19,7 @@ package policy
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -61,6 +62,42 @@ type PolicyMatch struct {
 	Weight int32
 }
 
+// outranks is shared by discovery and final policy selection, including
+// Disabled policies and ties across namespaces.
+func outranks(a, b *optipodv1alpha1.OptimizationPolicy) bool {
+	if a.GetWeight() != b.GetWeight() {
+		return a.GetWeight() > b.GetWeight()
+	}
+	if a.Name != b.Name {
+		return a.Name < b.Name
+	}
+	return a.Namespace < b.Namespace
+}
+
+// FilterShadowed removes candidates covered by a higher-priority policy
+// in place before they occupy admission workers. The snapshot can only
+// exclude work. Callers must still select the winner again at dispatch.
+func (ps *PolicySelector) FilterShadowed(ctx context.Context, p *optipodv1alpha1.OptimizationPolicy, workloads []discovery.Workload) ([]discovery.Workload, error) {
+	list := &optipodv1alpha1.OptimizationPolicyList{}
+	if err := ps.client.List(ctx, list); err != nil {
+		return nil, fmt.Errorf("list competing policies: %w", err)
+	}
+	higher := slices.DeleteFunc(list.Items, func(other optipodv1alpha1.OptimizationPolicy) bool {
+		return !outranks(&other, p)
+	})
+	// Avoid serial namespace GETs per workload during this prefilter. This
+	// map is discarded before dispatch and never participates in a write.
+	namespaces := make(map[string]*corev1.Namespace)
+	return slices.DeleteFunc(workloads, func(w discovery.Workload) bool {
+		for i := range higher {
+			if ps.matches(ctx, &higher[i], &w, namespaces) {
+				return true
+			}
+		}
+		return false
+	}), nil
+}
+
 // SelectBestPolicy finds the best policy for a workload based on weights
 // Returns the policy with the highest weight, or an error if no policies match
 func (ps *PolicySelector) SelectBestPolicy(ctx context.Context, workload *discovery.Workload) (*optipodv1alpha1.OptimizationPolicy, error) {
@@ -90,14 +127,7 @@ func (ps *PolicySelector) SelectBestPolicy(ctx context.Context, workload *discov
 
 	// Sort by weight (highest first), then by name for deterministic ordering
 	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].Weight != matches[j].Weight {
-			return matches[i].Weight > matches[j].Weight
-		}
-		// If weights are equal, sort by name for deterministic behavior
-		if matches[i].Policy.Name == matches[j].Policy.Name {
-			return matches[i].Policy.Namespace < matches[j].Policy.Namespace
-		}
-		return matches[i].Policy.Name < matches[j].Policy.Name
+		return outranks(matches[i].Policy, matches[j].Policy)
 	})
 
 	selectedPolicy := matches[0].Policy
@@ -130,7 +160,10 @@ func (ps *PolicySelector) SelectBestPolicy(ctx context.Context, workload *discov
 
 // policyMatchesWorkload checks if a policy's selectors match a workload
 func (ps *PolicySelector) policyMatchesWorkload(ctx context.Context, policy *optipodv1alpha1.OptimizationPolicy, workload *discovery.Workload) bool {
-	// Check workload type filter first (new)
+	return ps.matches(ctx, policy, workload, nil)
+}
+
+func (ps *PolicySelector) matches(ctx context.Context, policy *optipodv1alpha1.OptimizationPolicy, workload *discovery.Workload, namespaces map[string]*corev1.Namespace) bool {
 	if !workloadTypeMatches(policy.Spec.Selector.WorkloadTypes, workload.Kind) {
 		return false
 	}
@@ -140,10 +173,18 @@ func (ps *PolicySelector) policyMatchesWorkload(ctx context.Context, policy *opt
 
 	// Check namespace selector
 	if policy.Spec.Selector.NamespaceSelector != nil {
-		// Get the namespace to check its labels
-		namespace := &corev1.Namespace{}
-		if err := ps.client.Get(ctx, client.ObjectKey{Name: workload.Namespace}, namespace); err != nil {
-			// If we can't get the namespace, assume it doesn't match
+		namespace, seen := namespaces[workload.Namespace]
+		if !seen {
+			namespace = &corev1.Namespace{}
+			if err := ps.client.Get(ctx, client.ObjectKey{Name: workload.Namespace}, namespace); err != nil {
+				// A failed prefilter lookup leaves selection to live dispatch.
+				namespace = nil
+			}
+			if namespaces != nil {
+				namespaces[workload.Namespace] = namespace
+			}
+		}
+		if namespace == nil {
 			return false
 		}
 
@@ -237,13 +278,7 @@ func (ps *PolicySelector) GetMatchingPolicies(ctx context.Context, workload *dis
 
 	// Sort by weight (highest first), then by name for deterministic ordering
 	sort.Slice(matches, func(i, j int) bool {
-		if matches[i].Weight != matches[j].Weight {
-			return matches[i].Weight > matches[j].Weight
-		}
-		if matches[i].Policy.Name == matches[j].Policy.Name {
-			return matches[i].Policy.Namespace < matches[j].Policy.Namespace
-		}
-		return matches[i].Policy.Name < matches[j].Policy.Name
+		return outranks(matches[i].Policy, matches[j].Policy)
 	})
 
 	for i := range matches {

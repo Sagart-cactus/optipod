@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/validation"
@@ -63,19 +64,46 @@ func encodePodJournal(pods []observedPod, annotations map[string]string) (string
 	if len(data) <= budget && len(data) <= validation.TotalAnnotationSizeLimitB/2 {
 		return string(data), nil
 	}
-	var compressed bytes.Buffer
-	writer := gzip.NewWriter(&compressed)
-	if _, err = writer.Write(data); err != nil {
+	value, err := compressPodJournal(data)
+	if err != nil {
 		return "", err
 	}
-	if err = writer.Close(); err != nil {
-		return "", err
+	// UID order scatters adjacent start and end times across gzip windows.
+	// Near the annotation limit, try grouping contemporaneous Pods without
+	// changing the order used by metric sampling or dropping any history.
+	if len(value) > budget*3/4 && len(pods) > 1 {
+		ordered := slices.Clone(pods)
+		slices.SortStableFunc(ordered, func(a, b observedPod) int {
+			return a.Created.Compare(b.Created)
+		})
+		data, err = json.Marshal(ordered)
+		if err != nil {
+			return "", err
+		}
+		grouped, err := compressPodJournal(data)
+		if err != nil {
+			return "", err
+		}
+		if len(grouped) < len(value) {
+			value = grouped
+		}
 	}
-	value := compressedJournalPrefix + base64.StdEncoding.EncodeToString(compressed.Bytes())
 	if len(value) > budget {
 		return "", fmt.Errorf("complete pod history needs %d annotation bytes, %d available", len(value), budget)
 	}
 	return value, nil
+}
+
+func compressPodJournal(data []byte) (string, error) {
+	var compressed bytes.Buffer
+	writer := gzip.NewWriter(&compressed)
+	if _, err := writer.Write(data); err != nil {
+		return "", err
+	}
+	if err := writer.Close(); err != nil {
+		return "", err
+	}
+	return compressedJournalPrefix + base64.StdEncoding.EncodeToString(compressed.Bytes()), nil
 }
 
 // Compare only the prior journal when it exists. Status and unrelated

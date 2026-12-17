@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -761,6 +762,13 @@ func (wp *WorkloadProcessor) computeRecommendations(ctx context.Context, workloa
 	hasMetricsError := false
 	metricsErrorMsg := ""
 
+	// Share only the owned Pod observation for this workload. Per-container
+	// series, HPA restrictions and freshness checks remain independent.
+	// Lazy loading avoids any journal I/O when every dimension is reserved.
+	loadPods := sync.OnceValues(func() ([]observedPod, error) {
+		return wp.metricPods(ctx, workload, policy)
+	})
+
 	for _, container := range containers {
 		if policy.ExcludesContainer(container.Name) {
 			continue
@@ -774,7 +782,7 @@ func (wp *WorkloadProcessor) computeRecommendations(ctx context.Context, workloa
 		}
 		metricsTimer := observability.MetricsCollectionDuration.WithLabelValues(wp.metricsProviderType)
 		metricsStartTime := time.Now()
-		containerMetrics, err := wp.collectWorkloadMetrics(ctx, workload, container.Name, containerPolicy)
+		containerMetrics, err := wp.collectWorkloadMetrics(ctx, workload, container.Name, containerPolicy, loadPods)
 
 		if err == nil {
 			err = wp.addHPAHistory(ctx, workload, container.Name, containerPolicy, restrictions, containerMetrics)
