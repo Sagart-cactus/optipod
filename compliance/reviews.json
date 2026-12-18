@@ -60,5 +60,100 @@
     "license": "Apache-2.0",
     "scope": "Local OptiPod build guard. Starlight imports pagefind even with pagefind disabled. The local npm override prevents installation of all seven platform-specific native packages.",
     "evidence": "2026-12-15. website/vendor/disabled-pagefind/index.js and package.json contain only OptiPod code. The root LICENSE applies. The npm link points at that directory. No upstream Pagefind source is included in the guard."
+  },
+  "go github.com/go-logr/logr@v1.4.3 direct": {
+    "license": "Apache-2.0",
+    "scope": "The webhook imports logr directly. No version change. Retain the Apache license in release notices.",
+    "evidence": "2026-12-17. https://github.com/go-logr/logr created 2017-01-17, 1406 stars and 92 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/go-logr/logr/tree/v1.4.3 and https://github.com/go-logr/logr/blob/v1.4.3/LICENSE."
+  },
+  "go golang.org/x/mod@v0.42.0 indirect": {
+    "license": "BSD-3-Clause",
+    "scope": "Go test dependencies include semver. Absent from the Linux command dependency graph.",
+    "evidence": "2026-12-17. https://github.com/golang/mod created 2019-05-10, 216 stars and 112 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/mod/tree/v0.42.0 and https://github.com/golang/mod/blob/v0.42.0/LICENSE. See https://github.com/golang/mod/blob/v0.42.0/PATENTS."
+  },
+  "go golang.org/x/net@v0.64.0 indirect": {
+    "license": "BSD-3-Clause",
+    "scope": "Controller binaries link HTTP/2 and IDNA. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/net created 2014-12-04, 3045 stars and 1643 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/net/tree/v0.64.0 and https://github.com/golang/net/blob/v0.64.0/LICENSE. See https://github.com/golang/net/blob/v0.64.0/PATENTS."
+  },
+  "go golang.org/x/sync@v0.25.0 direct": {
+    "license": "BSD-3-Clause",
+    "scope": "Prometheus replica queries import errgroup directly. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/sync created 2015-10-30, 940 stars and 168 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/sync/tree/v0.25.0 and https://github.com/golang/sync/blob/v0.25.0/LICENSE. See https://github.com/golang/sync/blob/v0.25.0/PATENTS."
+  },
+  "go golang.org/x/term@v0.48.0 indirect": {
+    "license": "BSD-3-Clause",
+    "scope": "Terminal support is linked into the controller. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/term created 2015-11-18, 311 stars and 59 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/term/tree/v0.48.0 and https://github.com/golang/term/blob/v0.48.0/LICENSE. See https://github.com/golang/term/blob/v0.48.0/PATENTS."
+  },
+  "go golang.org/x/text@v0.44.0 indirect": {
+    "license": "BSD-3-Clause",
+    "scope": "Unicode processing and language support are linked into the controller. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/text created 2014-12-04, 815 stars and 366 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/text/tree/v0.44.0 and https://github.com/golang/text/blob/v0.44.0/LICENSE. See https://github.com/golang/text/blob/v0.44.0/PATENTS."
+  },
+  "go golang.org/x/tools@v0.52.0 indirect": {
+    "license": "BSD-3-Clause",
+    "scope": "Go test dependencies include go/packages. Absent from the Linux command dependency graph.",
+    "evidence": "2026-12-17. https://github.com/golang/tools created 2014-11-25, 8032 stars and 2483 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/tools/tree/v0.52.0 and https://github.com/golang/tools/blob/v0.52.0/LICENSE. See https://github.com/golang/tools/blob/v0.52.0/PATENTS."
+  },
+  "sum golang.org/x/mod@v0.42.0 h1:ICeL3t2L30ljSPHHxDnR4fqVcBt/zR2zJAb9juavmQg=": {
+    "license": "BSD-3-Clause",
+    "scope": "Go test dependencies include semver. Absent from the Linux command dependency graph.",
+    "evidence": "2026-12-17. https://github.com/golang/mod created 2019-05-10, 216 stars and 112 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/mod/tree/v0.42.0 and https://github.com/golang/mod/blob/v0.42.0/LICENSE. See https://github.com/golang/mod/blob/v0.42.0/PATENTS."
+  },
+  "sum golang.org/x/mod@v0.42.0/go.mod h1:u5fzIrRInkL8MaO1cbRkUHT64v303YIT5KEqpNr7jRs=": {
+    "license": "BSD-3-Clause",
+    "scope": "Go test dependencies include semver. Absent from the Linux command dependency graph.",
+    "evidence": "2026-12-17. https://github.com/golang/mod created 2019-05-10, 216 stars and 112 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/mod/tree/v0.42.0 and https://github.com/golang/mod/blob/v0.42.0/LICENSE. See https://github.com/golang/mod/blob/v0.42.0/PATENTS."
+  },
+  "sum golang.org/x/net@v0.64.0 h1:53ifrhEzp+ONK30skBCpjs0ucZyn/eIpWUhqQQjrFNM=": {
+    "license": "BSD-3-Clause",
+    "scope": "Controller binaries link HTTP/2 and IDNA. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/net created 2014-12-04, 3045 stars and 1643 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/net/tree/v0.64.0 and https://github.com/golang/net/blob/v0.64.0/LICENSE. See https://github.com/golang/net/blob/v0.64.0/PATENTS."
+  },
+  "sum golang.org/x/net@v0.64.0/go.mod h1:gOcQcV4PHo2QhD63hJ2d6hB5KrznRWNqYXmFsfIVSWc=": {
+    "license": "BSD-3-Clause",
+    "scope": "Controller binaries link HTTP/2 and IDNA. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/net created 2014-12-04, 3045 stars and 1643 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/net/tree/v0.64.0 and https://github.com/golang/net/blob/v0.64.0/LICENSE. See https://github.com/golang/net/blob/v0.64.0/PATENTS."
+  },
+  "sum golang.org/x/sync@v0.25.0 h1:dJnifr0nMV8/SBnBvdo4eSGGnrc3O4FFx6IqvtLcmRs=": {
+    "license": "BSD-3-Clause",
+    "scope": "Prometheus replica queries import errgroup directly. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/sync created 2015-10-30, 940 stars and 168 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/sync/tree/v0.25.0 and https://github.com/golang/sync/blob/v0.25.0/LICENSE. See https://github.com/golang/sync/blob/v0.25.0/PATENTS."
+  },
+  "sum golang.org/x/sync@v0.25.0/go.mod h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0=": {
+    "license": "BSD-3-Clause",
+    "scope": "Prometheus replica queries import errgroup directly. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/sync created 2015-10-30, 940 stars and 168 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/sync/tree/v0.25.0 and https://github.com/golang/sync/blob/v0.25.0/LICENSE. See https://github.com/golang/sync/blob/v0.25.0/PATENTS."
+  },
+  "sum golang.org/x/term@v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=": {
+    "license": "BSD-3-Clause",
+    "scope": "Terminal support is linked into the controller. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/term created 2015-11-18, 311 stars and 59 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/term/tree/v0.48.0 and https://github.com/golang/term/blob/v0.48.0/LICENSE. See https://github.com/golang/term/blob/v0.48.0/PATENTS."
+  },
+  "sum golang.org/x/term@v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4=": {
+    "license": "BSD-3-Clause",
+    "scope": "Terminal support is linked into the controller. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/term created 2015-11-18, 311 stars and 59 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/term/tree/v0.48.0 and https://github.com/golang/term/blob/v0.48.0/LICENSE. See https://github.com/golang/term/blob/v0.48.0/PATENTS."
+  },
+  "sum golang.org/x/text@v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=": {
+    "license": "BSD-3-Clause",
+    "scope": "Unicode processing and language support are linked into the controller. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/text created 2014-12-04, 815 stars and 366 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/text/tree/v0.44.0 and https://github.com/golang/text/blob/v0.44.0/LICENSE. See https://github.com/golang/text/blob/v0.44.0/PATENTS."
+  },
+  "sum golang.org/x/text@v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=": {
+    "license": "BSD-3-Clause",
+    "scope": "Unicode processing and language support are linked into the controller. Retain the BSD license in release notices.",
+    "evidence": "2026-12-17. https://github.com/golang/text created 2014-12-04, 815 stars and 366 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/text/tree/v0.44.0 and https://github.com/golang/text/blob/v0.44.0/LICENSE. See https://github.com/golang/text/blob/v0.44.0/PATENTS."
+  },
+  "sum golang.org/x/tools@v0.52.0 h1:ryxg4U63oaUYk7uOLTF37n43f4qgtGvqV4Ioit1BaEs=": {
+    "license": "BSD-3-Clause",
+    "scope": "Go test dependencies include go/packages. Absent from the Linux command dependency graph.",
+    "evidence": "2026-12-17. https://github.com/golang/tools created 2014-11-25, 8032 stars and 2483 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/tools/tree/v0.52.0 and https://github.com/golang/tools/blob/v0.52.0/LICENSE. See https://github.com/golang/tools/blob/v0.52.0/PATENTS."
+  },
+  "sum golang.org/x/tools@v0.52.0/go.mod h1:ItcP5UNaVGG+Yc4eIYmaFLNJ4soEopkx5Y2d4lcEurs=": {
+    "license": "BSD-3-Clause",
+    "scope": "Go test dependencies include go/packages. Absent from the Linux command dependency graph.",
+    "evidence": "2026-12-17. https://github.com/golang/tools created 2014-11-25, 8032 stars and 2483 forks. Unmodified Go module fetched at build time. Verified checksums and compared go list -deps with and without tests on Linux/amd64. https://github.com/golang/tools/tree/v0.52.0 and https://github.com/golang/tools/blob/v0.52.0/LICENSE. See https://github.com/golang/tools/blob/v0.52.0/PATENTS."
   }
 }
