@@ -16,6 +16,25 @@ MIT appears on the CNCF list, but this nonstandard library did not meet
 the separate usage threshold on that date. No applicable blanket decision
 was identified in the review. Recheck before relying on these figures.
 
+## Linux build comparison
+
+On 16 December 2026, six local Go 1.26.0 builds from
+[the reviewed tree](https://github.com/Sagart-cactus/optipod/tree/c09d2a9e781ea402b321c5ae7b7d3739ef3283f1)
+had identical third-party module sets across amd64 and arm64 for each command.
+The [inventory](image-modules.csv) records 92 modules for the controller,
+62 for the standalone agent and 69 for the console. Only the console linked
+pgpassfile. Independent scans of these same six binaries with
+[Syft v1.57.2](https://github.com/anchore/syft/releases/tag/v1.57.2)
+matched all 446 third-party module observations, including checksums.
+Running the agent subcommand of the combined console executable
+still distributes the whole executable.
+
+Comparing the v1.6.4 image inventories with those builds flagged six
+additional modules per historical agent, including pgpassfile. The earlier
+agent shared server dependencies before [the protocol split](https://github.com/Sagart-cactus/optipod/pull/111).
+This local test cannot establish the contents of future published binaries.
+Keep the historical releases in scope. See [release verification](README.md#release-evidence).
+
 ## Requested scope
 
 The request covers the unmodified library in the Linux and macOS

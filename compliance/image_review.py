@@ -1,11 +1,12 @@
-"""Compare staged Linux image SPDX files with the v1.6.4 Debian review, offline.
+"""Compare Linux image SPDX files with Debian and optional Go inventories offline.
 
 Run `python3 -B compliance/image_review.py artifacts/sbom` from the repository.
+Add --go-modules to include the third-party Go module comparison.
 Stage sbom-{amd64,arm64}.json and sbom-{agent,console}-{amd64,arm64}.json
 in one directory. Use the extracted SPDX documents, not attestation envelopes.
 Exit 0 means matching records, 1 requests manual review, 2 indicates CLI misuse.
 This informational comparison does not authenticate images or approve licenses.
-Verify digests, source availability, notices and non-Debian content separately.
+Verify image digests, source availability, notices and other content separately.
 """
 
 import argparse
@@ -13,6 +14,8 @@ import json
 from pathlib import Path
 import re
 from urllib.parse import parse_qs, unquote
+
+import go_inventory
 
 
 COMPONENTS = {"": "manager", "agent-": "optipod-agent", "console-": "optipod-console"}
@@ -87,7 +90,7 @@ def review(document, binary, arch):
         yield f"missing Debian package {name}"
 
 
-def audit(directory):
+def audit(directory, modules=None):
     for arch in ("amd64", "arm64"):
         for prefix, binary in COMPONENTS.items():
             file = directory / f"sbom-{prefix}{arch}.json"
@@ -95,6 +98,9 @@ def audit(directory):
                 document = json.loads(file.read_bytes())
                 for problem in review(document, binary, arch):
                     yield f"{file.name}: {problem}"
+                if modules is not None:
+                    for problem in go_inventory.compare(document["packages"], binary, modules[binary]):
+                        yield f"{file.name}: {problem}"
             except FileNotFoundError:
                 yield f"{file.name}: missing document"
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
@@ -104,12 +110,23 @@ def audit(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="directory containing the six release SBOMs")
-    findings = list(audit(parser.parse_args().directory))
+    parser.add_argument("--go-modules", action="store_true",
+                        help="also compare linked modules against image-modules.csv and go.sum")
+    args = parser.parse_args()
+    try:
+        modules = go_inventory.baseline() if args.go_modules else None
+    except (OSError, ValueError) as exc:
+        print(f"Cannot read the Go module inventory ({exc})")
+        return 1
+    findings = list(audit(args.directory, modules))
     if findings:
         for issue in findings:
             print(issue)
-        print(f"{len(findings)} finding(s) require review against v1.6.4.")
+        print(f"{len(findings)} finding(s) require manual review.")
         return 1
+    if modules is not None:
+        for binary, expected in modules.items():
+            print(f"{binary}: {len(expected)} third-party Go modules matched on both architectures")
     print("All six documents match the v1.6.4 Debian records. License review remains open.")
     return 0
 
